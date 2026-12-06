@@ -10,9 +10,9 @@ import {CROSSROADS_ROUTES} from "./roadSurface";
 export {CROSSROADS_ROUTES};
 // Parked reference ox carts (s, d, heading) and the well. Street walkers and
 // riders treat their complete footprints as obstacles.
-export const CROSSROADS_CARTS=[[-40.3,6.5,.05],[-37.6,12.4,Math.PI/2]] as const;
+export const CROSSROADS_CARTS=[[-39.6,6.8,-.05],[-38.8,11.6,-.55]] as const;
 export const CROSSROADS_CART_HALF={length:2.1,width:.97} as const;
-export const CROSSROADS_WELL={s:-35.0,d:2.9,radius:.72} as const;
+export const CROSSROADS_WELL={s:-32.8,d:1.3,radius:.72} as const;
 export const LOITER_SPACE=.6,LOITER_WANDER=.42;
 function routePoint(route:readonly (readonly number[])[], distance:number, lateral:number){
   for(let i=1;i<route.length;i++){
@@ -77,7 +77,7 @@ export function createCrossroadsGround(){
   const rope=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,1.1,0),new THREE.Vector3(0,.16,0)]),ink);well.add(rope);
   const bucket=new THREE.Mesh(new THREE.CylinderGeometry(.095,.07,.17,8,1,true),wood);bucket.position.set(.64,.09,.18);well.add(bucket);
   // Irregular doorstep slabs stop at each frontage; the crossing stays earth.
-  for(const [s,d] of [[-42.06,4.10],[-28.23,6.35],[-43.3,8.95],[-30.4,9.45]])for(let j=-2;j<=2;j++){
+  for(const [s,d] of [[-39.1,6.35],[-26.0,7.55],[-42.6,10.75],[-31.6,11.15]])for(let j=-2;j<=2;j++){
     const slab=new THREE.Mesh(new THREE.BoxGeometry(.39,.035,.3),stone),p=scrollPoint(s+j*.41,d);
     slab.position.set(p.x,GROUND_Y+.018,p.z);slab.rotation.y=-Math.PI*50/180;root.add(slab);
   }

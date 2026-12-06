@@ -2,14 +2,14 @@ import { shoreDepth, SHORELINES, type BankSide } from "./passageLayout";
 
 // Traced long freighters below the far shops and shorter working boats at the bend.
 export const MOORED_BOATS = [
-  {s:-8.48,d:-4.60,length:8.09,width:1.25,cabin:true,angle:.054,side:"far" as BankSide},
-  {s:1,d:-4.55,length:8.23,width:1.25,cabin:true,angle:-.079,side:"far" as BankSide},
-  {s:29.1,d:-6.6,length:10.6,width:1.35,cabin:true,angle:-.083,side:"far" as BankSide},
-  {s:-21.84,d:-9.87,length:2.49,width:1.05,cabin:true,angle:.087,side:"near" as BankSide},
-  {s:-23.52,d:-6.95,length:3.46,width:1.25,cabin:true,angle:-.253,side:"near" as BankSide},
-  {s:-23.27,d:-4.46,length:4.61,width:1.45,cabin:true,angle:.336,side:"near" as BankSide},
-  {s:-23.27,d:-2.44,length:4.48,width:1.10,cabin:false,angle:.244,side:"near" as BankSide},
-  {s:-21.71,d:-.32,length:7.32,width:1.65,cabin:true,angle:.178,side:"near" as BankSide},
+  {s:-8.4,d:-5.35,length:8.09,width:1.25,cabin:true,angle:.03,side:"far" as BankSide},
+  {s:1.2,d:-5.15,length:8.23,width:1.25,cabin:true,angle:-.04,side:"far" as BankSide},
+  {s:28.5,d:-5.85,length:10.2,width:1.35,cabin:true,angle:-.03,side:"far" as BankSide},
+  {s:-20.6,d:-9.2,length:2.49,width:1.05,cabin:true,angle:.087,side:"near" as BankSide},
+  {s:-22.0,d:-6.55,length:3.46,width:1.25,cabin:true,angle:-.22,side:"near" as BankSide},
+  {s:-21.7,d:-4.25,length:4.61,width:1.45,cabin:true,angle:.30,side:"near" as BankSide},
+  {s:-21.7,d:-2.2,length:4.48,width:1.10,cabin:false,angle:.22,side:"near" as BankSide},
+  {s:-20.1,d:0.05,length:7.32,width:1.65,cabin:true,angle:.18,side:"near" as BankSide},
 ];
 export function mooredBoatPose(index:number,time:number){
   const boat=MOORED_BOATS[index],phase=time*.65+index*1.71;

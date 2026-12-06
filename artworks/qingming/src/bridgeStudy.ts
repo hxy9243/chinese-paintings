@@ -1093,7 +1093,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       ? buildCrossroadsHouse(h.width,h.depth,h.height,kind==="cross-shop",index===27?"rear-wing":index===19?"side-wing":"front-wing")
       : ["festoon-gate","canopy-stall","ornate-gate"].includes(kind)
       ? hall(new THREE.Group(),0,0,h.width,h.depth,h.height,0,kind,h.gable)
-      : buildReferenceHouse(h.width,h.depth,h.height,kind);
+      : buildReferenceHouse(h.width,h.depth,h.height,kind,!!h.hipped);
     base.position.set(0,0,0);
     const fine=new THREE.Group();fine.name="close-architecture";root.add(fine);
     base.updateMatrixWorld(true);
@@ -1121,7 +1121,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     // Plain halls get the same footprint, curved roof, eave overhang, ridge, tile
     // courses and ink outline as the refined hall, without barrel caps or wares.
     if(["ornate-gate","festoon-gate","canopy-stall","upper-storey","cross-shop","cross-house"].includes(kind))coarse.add(base.clone());
-    else{coarse.add(buildDistantReferenceHouse(h.width,h.depth,h.height,kind));batchStatic(coarse);}
+    else{coarse.add(buildDistantReferenceHouse(h.width,h.depth,h.height,kind,!!h.hipped));batchStatic(coarse);}
     fine.visible=false;coarse.visible=false;
     detailedBuildings.push({root,base,fine,coarse,height:BUILDING_KINDS[index]==="upper-storey"?h.height+Math.min(.92,h.depth*.26)+.1:BUILDING_KINDS[index]==="ornate-gate"?h.height+1.5:BUILDING_KINDS[index]==="festoon-gate"?(base.getObjectByName("festooned-inn-gateway")?.userData.maximumHeight??h.height):BUILDING_KINDS[index]==="canopy-stall"?1.65:top,detail:1,shown:1});
   }

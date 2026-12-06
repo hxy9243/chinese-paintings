@@ -71,7 +71,10 @@ export interface TracedBuilding {
 // Roof centres read from the stitched panorama. Ids name what the painting
 // shows; hall indices refer to HALLS in passageLayout.
 export const TRACED_BUILDINGS: TracedBuilding[] = [
-  { hall: 20, id: "bend-foreground-joined-roofs", roof: [1110, 580] },
+  { hall: 20, id: "bend-foreground-joined-roofs", roof: [935, 488] },
+  { hall: 8, id: "riverside-two-storey-inn", roof: [1360, 360] },
+  { hall: 16, id: "bridge-corner-foreground-hall", roof: [2475, 495] },
+  { hall: 17, id: "bridge-east-open-eatery", roof: [2807, 468] },
 ];
 
 /** Ground centre that puts a hall's roof mass on its traced roof pixel. */

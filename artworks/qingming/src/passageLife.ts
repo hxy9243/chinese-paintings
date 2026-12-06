@@ -73,14 +73,27 @@ BUILDING_KINDS[19] = "cross-house";
 BUILDING_KINDS[20] = "cross-house";
 BUILDING_KINDS[21] = "cross-shop";
 BUILDING_KINDS[22] = "cross-shop";
+BUILDING_KINDS[17] = "shop";
 BUILDING_KINDS.push(
   "cross-shop",
   "dwelling",
-  "openhall",
+  "shop",
   "cross-house",
   "gallery",
   "dwelling",
   "gallery",
+  "dwelling",
+  // 35..38: foreground courtyard wings and far-bank shop
+  "cross-house",
+  "dwelling",
+  "dwelling",
+  "shop",
+  // 39..44: back-row Song village halls for whole-passage depth
+  "dwelling",
+  "courtyard",
+  "dwelling",
+  "dwelling",
+  "dwelling",
   "dwelling",
 );
 // Keep the historic export for callers; these people now use the whole street.
@@ -172,48 +185,53 @@ export const FEATURE_TREES: (PassagePoint & {
 const observedTrees = [
   {
     id: "west-bend-pollard",
-    s: -32.81,
-    d: 5.42,
-    size: 1.55,
+    s: -30.0,
+    d: 5.8,
+    size: 1.45,
     form: "spreading",
   },
   {
     id: "bend-roof-pollard",
-    s: -22.34,
-    d: 8.81,
-    size: 1.05,
+    s: -19.6,
+    d: 6.6,
+    size: 1.15,
     form: "spreading",
   },
   {
     id: "balcony-rear-pollard",
-    // Between the riverside restaurant and its gateway.
-    s: -8.8,
-    d: 6.2,
-    size: 1.1,
+    // Directly behind the right half of the riverside two-storey restaurant.
+    s: -11.5,
+    d: 6.4,
+    size: 1.2,
     form: "spreading",
   },
-  { id: "foreground-pollard", s: -17.12, d: 15.1, size: 0.75, form: "pollard" },
+  { id: "foreground-pollard", s: -16.8, d: 14.5, size: 0.75, form: "pollard" },
   {
     id: "right-bank-pollard",
-    s: 25.2,
-    d: 15.5,
-    size: 0.9,
+    s: 21.4,
+    d: 12.2,
+    size: 1.05,
     form: "spreading",
   },
-  { id: "far-east-pollard", s: 34, d: -9.8, size: 0.8, form: "spreading" },
+  { id: "far-east-pollard", s: 23.2, d: -9.6, size: 0.9, form: "spreading" },
   {
     id: "crossroads-west-old-tree",
-    s: -46.21,
-    d: 3.94,
-    size: 1.6,
+    s: -42.5,
+    d: 4.8,
+    size: 1.55,
     form: "spreading",
   },
-  { id: "crossroads-north-tree", s: -39.1, d: -7.2, size: 1.2, form: "spreading" },
+  { id: "crossroads-north-tree", s: -36.5, d: -2.5, size: 1.0, form: "spreading" },
   // Willows and an old tree stand on the far bank where the river turns.
-  { id: "far-bend-old-tree", s: -13.6, d: -11.2, size: 1.3, form: "spreading" },
-  { id: "far-bend-pollard", s: -16.4, d: -15.6, size: 1.0, form: "pollard" },
-  { id: "far-bend-rear-tree", s: -12.2, d: -13.8, size: 0.85, form: "spreading" },
-  { id: "far-bend-upstream-tree", s: -19.6, d: -21.4, size: 1.1, form: "spreading" },
+  { id: "far-bend-old-tree", s: -12.6, d: -10.8, size: 1.3, form: "spreading" },
+  { id: "far-bend-pollard", s: -14.2, d: -14.8, size: 1.0, form: "pollard" },
+  { id: "far-bend-rear-tree", s: -10.8, d: -13.5, size: 0.85, form: "spreading" },
+  { id: "far-bend-upstream-tree", s: -16.2, d: -20.5, size: 1.1, form: "spreading" },
+  // Back-row village trees framing the wider diorama outskirts.
+  { id: "far-back-west-tree", s: 8.6, d: -15.4, size: 1.1, form: "spreading" },
+  { id: "far-back-east-tree", s: 29.8, d: -16.2, size: 1.05, form: "spreading" },
+  { id: "west-back-grove-tree", s: -42.2, d: -16.2, size: 1.15, form: "spreading" },
+  { id: "west-edge-tree", s: -49.2, d: -2.8, size: 1.1, form: "pollard" },
 ] as const;
 // Traced roots and elevated crowns are deliberately distinct from generic
 // decorative planting. Do not silently erase a reference tree at a roof edge.
@@ -223,8 +241,8 @@ STREET_OBSTACLES.push(
   ...FEATURE_TREES.map((t) => ({ s: t.s, d: t.d, radius: 0.45 * t.size })),
 );
 // Keep a tall willow grove clear before allocating the denser market.
-const willowGrove = reserve({ s: 19, d: -11 }, 1.1, "willow")
-  ? [{ s: 19, d: -11, kind: "willow" as const, size: 1.15 }]
+const willowGrove = reserve({ s: 9.2, d: -12.8 }, 1.1, "willow")
+  ? [{ s: 9.2, d: -12.8, kind: "willow" as const, size: 1.15 }]
   : [];
 export const MARKET: (PassagePoint & { parasol: boolean; size: number })[] = [];
 // Small roadside counters fill the street edges before the broader market.

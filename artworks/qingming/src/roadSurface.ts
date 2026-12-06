@@ -8,12 +8,12 @@ import {
 } from "./passageLayout";
 import { bankCenter } from "./passageSpace";
 
-// The main street is bounded by opposing shop rows, opens at the cart crossing,
-// then continues between foreground roof groups to the lower crop boundary.
+// The crossroads street runs diagonally NE-SW between modest shops and opens
+// into an east-west shop lane curving past the riverbend teahouse and 2-storey
+// inn into the bridge approach plaza.
 export const CROSSROADS_ROUTES = [
-  // East of the bend the shop street passes in front of the riverside restaurant and its gateway.
-  [[-60,6.5],[-37.0,6.5],[-34.0,7.25],[-32.8,7.75],[-24.6,7.75],[-20,7.75],[-17.6,10.0],[-12,10.5],[-6,11.1],[-3.4,13.6],[2.4,15.4],[3.6,14.4]],
-  [[-37.7,-30],[-37.7,-12],[-37.5,-6],[-36.7,4.7],[-37.4,9],[-37.8,18],[-38,30]],
+  [[-58, 8.6], [-42.5, 8.8], [-35.8, 8.2], [-30.0, 9.2], [-24.5, 9.5], [-20.5, 10.4], [-19.4, 13.0], [-14.0, 13.5], [-10.0, 13.6], [-7.8, 15.4], [-4.5, 15.8], [2.8, 14.5]],
+  [[-32.4, -30], [-32.4, -16], [-32.8, -8], [-34.0, -2.0], [-34.8, 3.0], [-35.8, 8.2], [-37.4, 12.4], [-40.0, 18.2], [-43.4, 28]],
 ];
 
 const half = BRIDGE.length / 2;

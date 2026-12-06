@@ -1,26 +1,25 @@
 import type { HallLayout } from "./passageLayout";
 
-// The crossroads crop shows a continuous north/south street between facing
-// shop rows, opening into an east/west lane. The previous scattered houses
-// described isolated objects but left no readable street wall.
-// Rotations preserve rectangular footprints: west shops face east, east
-// shops face west with their backs to the bank, and the foreground joined
-// roofs face the cross street.
+// The crossroads crop shows a curving NE-SW market street meeting an east-west
+// lane beside the riverbend teahouse and well, framed by interlocking Song
+// courtyard roofs at natural angles rather than a rigid barracks grid.
 export const WEST_STREET_HOUSES: Record<number, Partial<HallLayout>> = {
-  34: {s:-42.3,d:-18,width:7,depth:5,angle:-Math.PI/2},
-  33: {s:-42.3,d:-10,width:7,depth:5,angle:-Math.PI/2},
-  29: {s:-42.3,d:-3.7,width:4,depth:5,angle:-Math.PI/2},
-  // The east row stands on the river bend, as painted: each house runs from
-  // the street front back to the bank and turns with it, so the backs line the
-  // water behind a strip of open bank about 1.3 wide, above the moored boats.
-  31: {s:-33.2,d:-16.68,width:6.2,depth:4.31,angle:1.34},
-  23: {s:-32.42,d:-9.46,width:6.4,depth:5.81,angle:1.428},
-  7: {s:-31.88,d:-2.31,width:6,depth:6.99,angle:1.36},
-  19: {s:-43.3,d:11.8,width:8,depth:5.4,angle:Math.PI},
-  10: {s:-30.4,d:12.5,width:8.2,depth:5.8,angle:Math.PI},
-  30: {s:-52,d:11.9,width:8,depth:5.2,angle:Math.PI},
-  28: {s:-43.5,d:20.4,width:8,depth:5.2,angle:-Math.PI/2},
-  32: {s:-32.8,d:21,width:7.5,depth:5,angle:Math.PI/2},
+  // Upper-west side of the diagonal NE street
+  34: { s: -36.5, d: -13.5, width: 5.2, depth: 3.6, angle: -1.25 },
+  33: { s: -37.2, d: -6.5, width: 5.6, depth: 3.6, angle: -1.10 },
+  // Far-west open shop behind the great willow tree
+  29: { s: -44.8, d: 3.8, width: 5.0, depth: 3.2, angle: 0.05 },
+  // East side of the diagonal street, hugging the upper river bend and well
+  31: { s: -29.6, d: -13.5, width: 4.4, depth: 3.0, angle: 1.38 },
+  23: { s: -29.5, d: -7.2, width: 4.5, depth: 3.0, angle: 1.10 },
+  7: { s: -31.0, d: 1.7, width: 4.2, depth: 2.5, angle: 0.92 },
+  // SW diagonal foreground shops framing the covered ox-cart lane
+  19: { s: -42.8, d: 13.1, width: 6.6, depth: 4.2, angle: -0.40 },
+  30: { s: -50.0, d: 14.4, width: 6.0, depth: 4.0, angle: -0.35 },
+  28: { s: -46.8, d: 20.1, width: 6.4, depth: 4.4, angle: -0.45 },
+  // SE foreground interlocking courtyard roofs
+  10: { s: -31.9, d: 13.5, width: 5.75, depth: 4.1, angle: -0.35 },
+  32: { s: -33.0, d: 19.6, width: 7.0, depth: 4.4, angle: -0.15 },
 };
 
 export function applyWestStreetLayout(halls: HallLayout[]) {

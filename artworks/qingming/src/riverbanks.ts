@@ -95,7 +95,8 @@ export function buildBankFace(side: BankSide) {
   const boulders:THREE.BufferGeometry[]=[],zigzag:number[]=[];
   for(let i=0,s=start+hash(4)*.5;s<end;i++){
     const run=Math.sin(s*.29+(side==="far"?2.1:0))+.6*Math.sin(s*.83+1.3);
-    if(run>-.15&&Math.abs(shoreAtArc(side,s)-BRIDGE_SITE.s)>3.2){
+    const landingS = side === "near" ? BRIDGE_SITE.near : BRIDGE_SITE.far;
+    if(run>-.15&&Math.abs(shoreAtArc(side,s)-landingS)>3.2){
       for(let k=0;k<2+(i%2);k++){
         const t=.3+k*.24+hash(i*3+k)*.12,size=.13+hash(i*5+k)*.17;
         const rock=new THREE.IcosahedronGeometry(size,0);

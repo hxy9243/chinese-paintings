@@ -23,8 +23,8 @@ describe("reference passage geometry", () => {
     expect(onBank("near", {s:-22,d:-16})).toBe(false);
     expect(onBank("far", {s:24,d:0})).toBe(false);
     expect(onBank("near", {s:24,d:0})).toBe(false);
-    // The bridge crosses nearly square to the river, not along it.
-    expect(Math.abs(BRIDGE.angle+Math.PI/2)).toBeLessThan(.15);
+    // The bridge crosses diagonally across the river, landing on both dry banks.
+    expect(Math.abs(BRIDGE.angle+Math.PI/2)).toBeLessThan(.75);
     expect(BRIDGE.far.d).toBeLessThan(shoreDepth("far",BRIDGE.far.s)-1);
     expect(BRIDGE.near.d).toBeGreaterThan(shoreDepth("near",BRIDGE.near.s)+.5);
   });

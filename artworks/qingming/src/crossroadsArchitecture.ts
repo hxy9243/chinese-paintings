@@ -24,7 +24,7 @@ function surface(root:THREE.Object3D,positions:number[],material:THREE.Material,
   const g=new THREE.BufferGeometry().setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();
   const m=new THREE.Mesh(g,material);m.name=name;root.add(m);return m;
 }
-type Roof={x0:number;x1:number;z0:number;z1:number;axis:"x"|"z";ridge:number;height:(x:number,z:number)=>number};
+type Roof={x0:number;x1:number;z0:number;z1:number;axis:"x"|"z";ridge:number;ridgeStart?:number;ridgeEnd?:number;height:(x:number,z:number)=>number};
 const inside=(r:Roof,x:number,z:number)=>x>=r.x0-1e-6&&x<=r.x1+1e-6&&z>=r.z0-1e-6&&z<=r.z1+1e-6;
 const exposed=(r:Roof,roofs:Roof[],x:number,z:number)=>roofs.every(o=>o===r||!inside(o,x,z)||r.height(x,z)>=o.height(x,z)-.001);
 // A concave sweep flattens at the eave. Negative t² would incorrectly steepen
@@ -88,7 +88,7 @@ function roof(root:THREE.Group,roofs:Roof[],name:string){
         for(const dy of [-.025,-.085])eaveLines.push(A[0],A[1]+dy,A[2],B[0],B[1]+dy,B[2]);
       }
     }
-    const ridgeStart=r.axis==="x"?r.x0:r.z0,ridgeEnd=r.axis==="x"?r.x1:r.z1;
+    const ridgeStart=r.ridgeStart??(r.axis==="x"?r.x0:r.z0),ridgeEnd=r.ridgeEnd??(r.axis==="x"?r.x1:r.z1);
     const ridgePoints:P[]=[];
     for(let t=ridgeStart+.04;t<=ridgeEnd-.04;t+=.10){
       const x=r.axis==="x"?t:r.ridge,z=r.axis==="x"?r.ridge:t;
@@ -146,18 +146,38 @@ function gable(root:THREE.Group,x:number,z:number,depth:number,wall:number,top:n
 
 /** Conventional reference halls: shallow frontage shops, tiled dwellings and
  * the two-storey riverside balcony are distinct from the joined cross roofs. */
-export function buildReferenceHouse(w:number,d:number,h:number,kind="shop"){
+export function buildReferenceHouse(w:number,d:number,h:number,kind="shop",hipped=false){
   const root=new THREE.Group();root.name=`reference-${kind}`;
   const shop=kind==="shop"||kind==="gallery"||kind==="market"||kind==="teahouse",upper=kind==="upper-storey";
-  const eave=h+.10,rise=Math.min(.92,d*.26),height=(_x:number,z:number)=>eave+rise*profile(Math.min(1,Math.abs(z)/(d/2+.20)));
-  const r:Roof={x0:-w/2-.18,x1:w/2+.18,z0:-d/2-.20,z1:d/2+.20,axis:"x",ridge:0,height};
+  const eave=h+.10,rise=Math.min(.98,d*(hipped?.29:.26));
+  const xHalf=w/2+.18,zHalf=d/2+.20,ridgeHalf=hipped?Math.max(0,xHalf-zHalf*.82):xHalf;
+  const hipSpan=Math.max(.01,xHalf-ridgeHalf);
+  const height=hipped
+    ? (x:number,z:number)=>{
+        const tz=Math.abs(z)/zHalf,tx=Math.max(0,Math.abs(x)-ridgeHalf)/hipSpan;
+        const t=Math.min(1,Math.max(tz,tx));
+        const lift=.075*Math.pow(Math.min(1,Math.min(tx,tz)),3);
+        return eave+rise*profile(t)+lift;
+      }
+    : (_x:number,z:number)=>eave+rise*profile(Math.min(1,Math.abs(z)/zHalf));
+  const r:Roof={x0:-xHalf,x1:xHalf,z0:-zHalf,z1:zHalf,axis:"x",ridge:0,ridgeStart:-ridgeHalf,ridgeEnd:ridgeHalf,height};
   roof(root,[r],"reference-curved-tile-roof");
+  if(hipped){
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const pts:P[]=[];
+      for(let i=0;i<=8;i++){
+        const u=i/8,x=sx*(ridgeHalf+u*hipSpan),z=sz*u*zHalf;
+        pts.push([x,height(x,z)+.042,z]);
+      }
+      for(let i=1;i<pts.length;i++)beam(root,pts[i-1],pts[i],.032,tileLight);
+    }
+  }
   box(root,w,.06,d,0,.03,0,plaster);
   for(const side of [-1,1]){
     box(root,.055,h,d,side*w/2,h/2,0,plaster);
     for(const z of [-d/2,0,d/2])beam(root,[side*w/2,0,z],[side*w/2,h,z],.034,dark);
     beam(root,[side*w/2,h,-d/2],[side*w/2,h,d/2],.04,dark);
-    gable(root,side*w/2,0,d,h,eave+rise-.03);
+    if(!hipped)gable(root,side*w/2,0,d,h,eave+rise-.03);
   }
   if(upper){
     const floor=h*.52,upperH=h-floor;
@@ -184,11 +204,11 @@ export function buildReferenceHouse(w:number,d:number,h:number,kind="shop"){
     const x=-w/2+i*w/n;beam(detail,[x,h+.02,side*d*.32],[x,h+.025,side*(d/2+.16)],.014,timber);
   }
   for(const x of [-w*.3,0,w*.3]){
-    beam(detail,[x,h,-d*.46],[x,eave+rise-.07,0],.022,dark);
-    beam(detail,[x,eave+rise-.07,0],[x,h,d*.46],.022,dark);
+    beam(detail,[x,h,-d*.46],[x,height(x,0)-.07,0],.022,dark);
+    beam(detail,[x,height(x,0)-.07,0],[x,h,d*.46],.022,dark);
     beam(detail,[x,h,-d*.46],[x,h,d*.46],.025,dark);
   }
-  root.userData={architecture:"rectangular-timber-hall",kind,openFront:shop,upperStorey:upper};
+  root.userData={architecture:hipped?"hipped-timber-hall":"rectangular-timber-hall",kind,openFront:shop,upperStorey:upper,hipped};
   return root;
 }
 
@@ -257,44 +277,63 @@ export function buildCrossroadsHouse(w:number,d:number,h:number,shop=true,varian
  * gable envelope, eave overhang, ridge, tile courses and ink outline, but as a
  * handful of flat strips and line strokes instead of 3D barrel caps and joinery. */
 const tileCourse=createDryInk(.5);
-export function buildDistantReferenceHouse(w:number,d:number,h:number,kind="shop"){
+export function buildDistantReferenceHouse(w:number,d:number,h:number,kind="shop",hipped=false){
   const root=new THREE.Group();root.name="distant-reference-house";
   const shop=kind==="shop"||kind==="gallery"||kind==="market"||kind==="teahouse";
-  const eave=h+.10,rise=Math.min(.92,d*.26),x0=-w/2-.18,x1=w/2+.18,z1=d/2+.20;
-  const y=(z:number)=>eave+rise*profile(Math.min(1,Math.abs(z)/z1));
-  // Five rows per slope keep the concave sweep that the refined roof has.
-  const rows=[0,.2,.4,.6,.8,1].map(t=>t*z1);
+  const eave=h+.10,rise=Math.min(.98,d*(hipped?.29:.26)),x1=w/2+.18,x0=-x1,z1=d/2+.20;
+  const ridgeHalf=hipped?Math.max(0,x1-z1*.82):x1,hipSpan=Math.max(.01,x1-ridgeHalf);
+  const y=(x:number,z:number)=>{
+    if(!hipped)return eave+rise*profile(Math.min(1,Math.abs(z)/z1));
+    const tz=Math.abs(z)/z1,tx=Math.max(0,Math.abs(x)-ridgeHalf)/hipSpan;
+    const t=Math.min(1,Math.max(tz,tx));
+    return eave+rise*profile(t)+.075*Math.pow(Math.min(1,Math.min(tx,tz)),3);
+  };
   const faces:number[]=[],courses:number[]=[],outline:number[]=[],fascia:number[]=[];
   const tri=(out:number[],a:P,b:P,c:P)=>out.push(...a,...b,...c);
-  for(const side of [-1,1])for(let j=1;j<rows.length;j++){
-    const za=side*rows[j-1],zb=side*rows[j];
-    const a:P=[x0,y(za),za],b:P=[x1,y(za),za],c:P=[x1,y(zb),zb],e:P=[x0,y(zb),zb];
-    if(side>0){tri(faces,a,c,b);tri(faces,a,e,c);}else{tri(faces,a,b,c);tri(faces,a,c,e);}
+  const cols=hipped?10:2,rows=[0,.2,.4,.6,.8,1];
+  for(let i=0;i<cols;i++){
+    const xa=x0+(x1-x0)*i/cols,xb=x0+(x1-x0)*(i+1)/cols;
+    for(const side of [-1,1])for(let j=1;j<rows.length;j++){
+      const za=side*rows[j-1]*z1,zb=side*rows[j]*z1;
+      const a:P=[xa,y(xa,za),za],b:P=[xb,y(xb,za),za],c:P=[xb,y(xb,zb),zb],e:P=[xa,y(xa,zb),zb];
+      if(side>0){tri(faces,a,c,b);tri(faces,a,e,c);}else{tri(faces,a,b,c);tri(faces,a,c,e);}
+    }
   }
   // Tile courses run down each slope, at the refined roof's cap spacing.
-  for(let i=0,n=Math.ceil((x1-x0)/.13);i<=n;i++){
+  for(let i=0,n=Math.ceil((x1-x0)/.15);i<=n;i++){
     const x=x0+(x1-x0)*i/n;
     for(const side of [-1,1])for(let j=1;j<rows.length;j++){
-      const za=side*rows[j-1],zb=side*rows[j];courses.push(x,y(za)+.014,za,x,y(zb)+.014,zb);
+      const za=side*rows[j-1]*z1,zb=side*rows[j]*z1;courses.push(x,y(x,za)+.014,za,x,y(x,zb)+.014,zb);
     }
   }
   for(const side of [-1,1]){
-    const z=side*z1,top=y(z);
-    // Eave fascia: a thin dark band under the overhang, plus layered eave ink.
-    tri(fascia,[x0,top,z],[x1,top,z],[x1,top-.1,z]);tri(fascia,[x0,top,z],[x1,top-.1,z],[x0,top-.1,z]);
-    outline.push(x0,top-.02,z,x1,top-.02,z,x0,top-.09,z,x1,top-.09,z);
+    const z=side*z1;
+    for(let i=0;i<cols;i++){
+      const xa=x0+(x1-x0)*i/cols,xb=x0+(x1-x0)*(i+1)/cols,ya=y(xa,z),yb=y(xb,z);
+      tri(fascia,[xa,ya,z],[xb,yb,z],[xb,yb-.1,z]);tri(fascia,[xa,ya,z],[xb,yb-.1,z],[xa,ya-.1,z]);
+      outline.push(xa,ya-.02,z,xb,yb-.02,z,xa,ya-.09,z,xb,yb-.09,z);
+    }
     for(const x of [x0,x1])for(let j=1;j<rows.length;j++){
-      const za=side*rows[j-1],zb=side*rows[j];outline.push(x,y(za),za,x,y(zb),zb);
+      const za=side*rows[j-1]*z1,zb=side*rows[j]*z1;outline.push(x,y(x,za),za,x,y(x,zb),zb);
     }
   }
   surface(root,faces,tile,"distant-curved-tile-roof");surface(root,fascia,dark,"distant-eave-fascia");
-  beam(root,[x0,eave+rise+.04,0],[x1,eave+rise+.04,0],.045,tileLight);
+  beam(root,[-ridgeHalf,eave+rise+.04,0],[ridgeHalf,eave+rise+.04,0],.045,tileLight);
+  if(hipped){
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const pts:P[]=[];
+      for(let i=0;i<=5;i++){const u=i/5,x=sx*(ridgeHalf+u*hipSpan),z=sz*u*z1;pts.push([x,y(x,z)+.04,z]);}
+      for(let i=1;i<pts.length;i++)beam(root,pts[i-1],pts[i],.036,tileLight);
+    }
+  }
   // Walls, gable infill and timber frame, outlined like the painted halls.
   box(root,w,h,d*.96,0,h/2,0,plaster);
   for(const side of [-1,1]){
     const gx=side*w/2,peak=eave+rise-.03;
-    surface(root,[gx+side*.005,h,-d/2,gx+side*.005,peak,0,gx+side*.005,h,d/2],plaster,"distant-gable");
-    outline.push(gx,h,-d/2,gx,peak,0,gx,peak,0,gx,h,d/2,gx,h,-d/2,gx,h,d/2);
+    if(!hipped){
+      surface(root,[gx+side*.005,h,-d/2,gx+side*.005,peak,0,gx+side*.005,h,d/2],plaster,"distant-gable");
+      outline.push(gx,h,-d/2,gx,peak,0,gx,peak,0,gx,h,d/2,gx,h,-d/2,gx,h,d/2);
+    }
     for(const z of [-d/2,d/2])outline.push(gx,0,z,gx,h,z);
   }
   const n=Math.max(2,Math.round(w/.88)),bay=w/n;
