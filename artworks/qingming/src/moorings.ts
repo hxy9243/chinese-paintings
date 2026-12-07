@@ -2,9 +2,9 @@ import { shoreDepth, SHORELINES, type BankSide } from "./passageLayout";
 
 // Traced long freighters below the far shops and shorter working boats at the bend.
 export const MOORED_BOATS = [
-  {s:-8.4,d:-5.35,length:8.09,width:1.25,cabin:true,angle:.03,side:"far" as BankSide},
-  {s:1.2,d:-5.15,length:8.23,width:1.25,cabin:true,angle:-.04,side:"far" as BankSide},
-  {s:28.5,d:-5.85,length:10.2,width:1.35,cabin:true,angle:-.03,side:"far" as BankSide},
+  {s:-9.2,d:-4.85,length:7.6,width:1.25,cabin:true,angle:.02,side:"far" as BankSide},
+  {s:0.4,d:-4.85,length:7.6,width:1.25,cabin:true,angle:-.02,side:"far" as BankSide},
+  {s:28.5,d:-5.05,length:10.2,width:1.35,cabin:true,angle:-.02,side:"far" as BankSide},
   {s:-20.6,d:-9.2,length:2.49,width:1.05,cabin:true,angle:.087,side:"near" as BankSide},
   {s:-22.0,d:-6.55,length:3.46,width:1.25,cabin:true,angle:-.22,side:"near" as BankSide},
   {s:-21.7,d:-4.25,length:4.61,width:1.45,cabin:true,angle:.30,side:"near" as BankSide},

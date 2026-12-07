@@ -8,12 +8,12 @@ import {
 } from "./passageLayout";
 import { bankCenter } from "./passageSpace";
 
-// The crossroads street runs diagonally NE-SW between modest shops and opens
-// into an east-west shop lane curving past the riverbend teahouse and 2-storey
-// inn into the bridge approach plaza.
+// Straight N-S crossroads street (s = -37.2) meeting a clean E-W shop street
+// (d = 7.6 through crossroads, d = 12.6 along the 2-storey inn and festooned
+// gateway straight into the perpendicular Bridge Avenue at s = 9.0).
 export const CROSSROADS_ROUTES = [
-  [[-58, 8.6], [-42.5, 8.8], [-35.8, 8.2], [-30.0, 9.2], [-24.5, 9.5], [-20.5, 10.4], [-19.4, 13.0], [-14.0, 13.5], [-10.0, 13.6], [-7.8, 15.4], [-4.5, 15.8], [2.8, 14.5]],
-  [[-32.4, -30], [-32.4, -16], [-32.8, -8], [-34.0, -2.0], [-34.8, 3.0], [-35.8, 8.2], [-37.4, 12.4], [-40.0, 18.2], [-43.4, 28]],
+  [[-58, 7.6], [-45, 7.6], [-37.2, 7.6], [-28.0, 7.6], [-19.2, 7.6], [-18.2, 12.6], [-12.0, 12.6], [-4.0, 12.6], [3.5, 12.6], [6.4, 12.6]],
+  [[-37.2, -30], [-37.2, -16], [-37.2, -8], [-37.2, 0], [-37.2, 7.6], [-37.2, 16], [-37.2, 28]],
 ];
 
 const half = BRIDGE.length / 2;

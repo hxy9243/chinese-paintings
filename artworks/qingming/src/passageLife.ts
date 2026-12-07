@@ -185,53 +185,53 @@ export const FEATURE_TREES: (PassagePoint & {
 const observedTrees = [
   {
     id: "west-bend-pollard",
-    s: -30.0,
-    d: 5.8,
-    size: 1.45,
+    s: -32.2,
+    d: 3.8,
+    size: 1.25,
     form: "spreading",
   },
   {
     id: "bend-roof-pollard",
-    s: -19.6,
-    d: 6.6,
+    s: -19.2,
+    d: 5.8,
     size: 1.15,
     form: "spreading",
   },
   {
     id: "balcony-rear-pollard",
-    // Directly behind the right half of the riverside two-storey restaurant.
-    s: -11.5,
-    d: 6.4,
-    size: 1.2,
+    // Between the riverside two-storey restaurant and its festooned gateway.
+    s: -7.6,
+    d: 6.6,
+    size: 1.15,
     form: "spreading",
   },
-  { id: "foreground-pollard", s: -16.8, d: 14.5, size: 0.75, form: "pollard" },
+  { id: "foreground-pollard", s: -21.2, d: 16.0, size: 0.75, form: "pollard" },
   {
     id: "right-bank-pollard",
-    s: 21.4,
-    d: 12.2,
-    size: 1.05,
+    s: 26.8,
+    d: 16.6,
+    size: 0.95,
     form: "spreading",
   },
-  { id: "far-east-pollard", s: 23.2, d: -9.6, size: 0.9, form: "spreading" },
+  { id: "far-east-pollard", s: 21.9, d: -12.6, size: 0.9, form: "spreading" },
   {
     id: "crossroads-west-old-tree",
-    s: -42.5,
-    d: 4.8,
-    size: 1.55,
+    s: -46.5,
+    d: 4.2,
+    size: 1.35,
     form: "spreading",
   },
-  { id: "crossroads-north-tree", s: -36.5, d: -2.5, size: 1.0, form: "spreading" },
+  { id: "crossroads-north-tree", s: -46.6, d: -6.8, size: 1.0, form: "spreading" },
   // Willows and an old tree stand on the far bank where the river turns.
   { id: "far-bend-old-tree", s: -12.6, d: -10.8, size: 1.3, form: "spreading" },
   { id: "far-bend-pollard", s: -14.2, d: -14.8, size: 1.0, form: "pollard" },
   { id: "far-bend-rear-tree", s: -10.8, d: -13.5, size: 0.85, form: "spreading" },
-  { id: "far-bend-upstream-tree", s: -16.2, d: -20.5, size: 1.1, form: "spreading" },
+  { id: "far-bend-upstream-tree", s: -16.6, d: -20.5, size: 1.1, form: "spreading" },
   // Back-row village trees framing the wider diorama outskirts.
-  { id: "far-back-west-tree", s: 8.6, d: -15.4, size: 1.1, form: "spreading" },
-  { id: "far-back-east-tree", s: 29.8, d: -16.2, size: 1.05, form: "spreading" },
-  { id: "west-back-grove-tree", s: -42.2, d: -16.2, size: 1.15, form: "spreading" },
-  { id: "west-edge-tree", s: -49.2, d: -2.8, size: 1.1, form: "pollard" },
+  { id: "far-back-west-tree", s: -8.8, d: -15.6, size: 1.05, form: "spreading" },
+  { id: "far-back-east-tree", s: 25.4, d: -15.4, size: 1.05, form: "spreading" },
+  { id: "west-back-grove-tree", s: -46.8, d: -14.0, size: 1.15, form: "spreading" },
+  { id: "west-edge-tree", s: -47.2, d: -2.2, size: 1.1, form: "pollard" },
 ] as const;
 // Traced roots and elevated crowns are deliberately distinct from generic
 // decorative planting. Do not silently erase a reference tree at a roof edge.
@@ -241,8 +241,8 @@ STREET_OBSTACLES.push(
   ...FEATURE_TREES.map((t) => ({ s: t.s, d: t.d, radius: 0.45 * t.size })),
 );
 // Keep a tall willow grove clear before allocating the denser market.
-const willowGrove = reserve({ s: 9.2, d: -12.8 }, 1.1, "willow")
-  ? [{ s: 9.2, d: -12.8, kind: "willow" as const, size: 1.15 }]
+const willowGrove = reserve({ s: 18.8, d: -14.5 }, 1.1, "willow")
+  ? [{ s: 18.8, d: -14.5, kind: "willow" as const, size: 1.15 }]
   : [];
 export const MARKET: (PassagePoint & { parasol: boolean; size: number })[] = [];
 // Small roadside counters fill the street edges before the broader market.
@@ -277,8 +277,9 @@ for (let i = 0; i < 36; i++) {
       Math.hypot(b.s - target.s, b.d - target.d),
   );
   const parasol = i % 3 === 0;
+  const r = parasol ? 0.97 : 0.7;
   for (const p of candidates)
-    if (reserve(p, parasol ? 0.97 : 0.7, "market")) {
+    if (offStreet(p, r) && reserve(p, r, "market")) {
       MARKET.push({ ...p, parasol, size: 1 });
       break;
     }
@@ -300,7 +301,7 @@ MARKET.forEach((shop, index) => {
       s: shop.s + Math.cos(angle) * offset,
       d: shop.d + Math.sin(angle) * offset,
     };
-    if (reserve(p, SHOPPER_SPACE, "shopper")) {
+    if (offStreet(p, SHOPPER_SPACE) && reserve(p, SHOPPER_SPACE, "shopper")) {
       SHOP_VISITORS.push({ ...p, shop: index });
       placed++;
     }
@@ -331,7 +332,7 @@ for (const side of ["near", "far"] as const)
     const kind: NatureKind = i % 5 === 0 ? "rock" : "reed";
     const d =
       shoreDepth(side, s) +
-      sign * (kind === "reed" ? 0.18 : kind === "rock" ? 1.7 : 2.1);
+      sign * (kind === "reed" ? 0.18 : kind === "rock" ? 0.52 : 2.1);
     const p = {
       s,
       d,
@@ -354,7 +355,7 @@ for (const side of ["near", "far"] as const)
 
 for (let i = 0; i < 100 && !NATURE.some((n) => n.kind === "rock"); i++) {
   const s = -20 + ((i * 0.93) % 40),
-    d = shoreDepth("near", s) + 1.6;
+    d = shoreDepth("near", s) + 0.52;
   if (reserve({ s, d }, 0.2, "rock"))
     NATURE.push({ s, d, kind: "rock", size: 0.55 });
 }

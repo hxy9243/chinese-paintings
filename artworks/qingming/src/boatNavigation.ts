@@ -37,7 +37,7 @@ export function hullTop(boat: { length: number; cabin: boolean }) {
 }
 const SOFFIT = 0.48,
   HEADROOM_MARGIN = 0.12;
-const BANK_MARGIN = 0.1,
+const BANK_MARGIN = 0.16,
   MOORED_MARGIN = 0.15;
 
 type Hull = PassagePoint & { angle: number; length: number; width: number; top?: number };

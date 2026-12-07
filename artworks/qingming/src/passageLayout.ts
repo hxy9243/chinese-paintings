@@ -11,25 +11,22 @@ export const BRIDGE_RAIL_HEIGHT = 0.42;
 export const MIN_EAVE_HEIGHT = 1.12;
 export const TERRAIN_BOUNDS = {sMin:-61,sMax:41,dMin:-30,dMax:30} as const;
 // Where the bridge crosses; the bank irregularity fades out under each abutment.
-export const BRIDGE_SITE = { s: 12.15, near: 7.2, far: 17.1 };
-// Traced composition: the west reach curves smoothly northward around the
-// moored-boat bay, the middle reach widens modestly, and the east reach slopes
-// gently downward toward the spreading riverbank tree.
+export const BRIDGE_SITE = { s: 9.0, near: 9.0, far: 9.0 };
+// Riverbank contours: graceful bend on the west, straight channel perpendicular
+// to the Rainbow Bridge at s=9, and gently sloping east quay.
 export const SHORELINES: Record<BankSide, PassagePoint[]> = {
   far: [
-    [-56, -60], [-21.0, -60], [-19.5, -30], [-18.0, -23.5], [-16.6, -17.5],
-    [-15.2, -12.5], [-13.7, -9.2], [-11.9, -7.4], [-9.5, -6.7],
-    [-6.0, -6.5], [-1.0, -6.4], [4.0, -6.2], [9.0, -6.0],
-    [13.5, -5.5], [16.5, -4.65], [19.2, -4.75], [22.2, -6.4],
-    [25.5, -7.2], [30.0, -7.2], [36.0, -6.8],
+    [-56, -60], [-22.0, -60], [-20.0, -30], [-18.5, -23.5], [-17.0, -17.5],
+    [-16.0, -12.8], [-14.6, -9.4], [-12.8, -7.0], [-10.0, -6.1],
+    [-4.0, -6.0], [3.0, -6.0], [9.0, -6.0], [15.0, -6.0],
+    [21.0, -6.3], [28.0, -6.5], [36.0, -6.5],
   ].map(([s, d]) => ({ s, d })),
   near: [
-    [-56, -60], [-32, -60], [-29.8, -30], [-28.5, -23.0], [-27.4, -16.0],
-    [-26.6, -10.5], [-26.0, -6.5], [-25.5, -3.5], [-24.6, -0.8],
-    [-23.0, 1.3], [-20.5, 2.7], [-17.5, 3.6], [-13.0, 4.3], [-8.0, 4.8],
-    [-3.0, 5.25], [1.2, 5.54], [4.8, 5.66], [7.6, 5.90], [10.4, 6.6],
-    [13.5, 7.25], [17.5, 8.0], [22.0, 8.85], [26.8, 9.65], [31.5, 10.5],
-    [36.5, 11.4],
+    [-56, -60], [-32.5, -60], [-30.4, -30], [-29.5, -23.0], [-28.6, -16.0],
+    [-27.7, -10.5], [-26.8, -6.5], [-25.9, -3.5], [-24.6, -0.8],
+    [-23.0, 1.4], [-20.5, 2.8], [-17.5, 3.8], [-13.0, 4.4], [-7.0, 4.7],
+    [-1.0, 4.9], [4.5, 5.0], [9.0, 5.0], [15.0, 5.2],
+    [22.0, 5.5], [29.0, 5.8], [37.0, 6.2],
   ].map(([s, d]) => ({ s, d })),
 };
 // Natural banks are not drawn with a ruler: two incommensurate triangle waves
@@ -148,79 +145,85 @@ export function roofFootprint(h: HallLayout): PassagePoint[] {
     }
   return points;
 }
-// Rectangular footprints are placed as rigid units. Angles follow the local
-// bank street or a perpendicular lane; painted roof silhouettes are not polygons.
+// Every hall aligns strictly to its street frontage (orthogonal grid for the
+// bridge avenue, inn street, far bank, east quay, and crossroads).
 const nearHall=(s:number,d:number,width:number,depth:number,height=1.2,angle=0,hipped=false):HallLayout=>
   ({side:"near",s,d,width,depth,height,angle,hipped});
 const farHall=(s:number,d:number,width:number,depth:number,height=1.2,angle=0,hipped=false):HallLayout=>
   ({side:"far",s,d,width,depth,height,angle,hipped});
 export const HALLS: HallLayout[] = [
-  // 0..4: Far-bank main riverside shops (west and east of Rainbow Bridge)
-  farHall(-9.5, -10.3, 4.0, 2.8, 1.35), farHall(-4.2, -10.1, 5.2, 2.9, 1.4, 0, true),
-  farHall(1.4, -9.9, 4.8, 2.8, 1.35), farHall(26.6, -11.0, 5.0, 2.9, 1.4, 0, true),
-  farHall(32.3, -10.8, 5.0, 2.9, 1.35),
+  // 0..4: Far-bank riverside shops (unified straight frontage at d=-10.6, angle=0)
+  farHall(-9.8, -10.6, 3.6, 3.0, 1.4), farHall(-5.2, -10.6, 4.6, 3.0, 1.45, 0, true),
+  farHall(-0.2, -10.6, 4.4, 3.0, 1.4), farHall(25.2, -10.6, 5.0, 3.0, 1.45, 0, true),
+  farHall(31.0, -10.6, 5.0, 3.0, 1.4),
   // 5..6: Attached shallow frontage galleries on far-west shops 0 and 1
-  farHall(-9.5, -8.8, 3.8, 0.85, 1.2), farHall(-4.2, -8.6, 4.9, 0.85, 1.2),
-  // 7: Angled workshop/shed behind the crossroads well (overridden by westStreetLayout)
-  nearHall(-31.0, 1.7, 4.2, 2.5, 1.35, 0.92),
-  // 8: Two-storey riverside balcony restaurant/inn (孙羊店 / 脚店); roof registered in TRACED_BUILDINGS
-  nearHall(-15.0, 10.6, 6.8, 3.4, 2.0, 0),
-  // 9: Tiled waterfront store just east of the near bridge foot
-  nearHall(11.6, 9.1, 3.0, 2.0, 1.3, 0.08),
-  // 10: SE crossroads foreground corner hall (overridden by westStreetLayout)
-  nearHall(-31.9, 13.5, 5.75, 4.1, 1.55, -0.35),
-  // 11: Waterfront canopy stall between the wine banner and bridge approach
-  nearHall(-0.4, 8.6, 2.8, 1.9, 1.35, -0.08),
-  // 12: Iconic angled stilted/porch shop at the far-west edge of the bridge crowd
-  farHall(7.1, -9.2, 4.2, 2.6, 1.4, 0.36),
+  farHall(-9.8, -9.1, 3.4, 0.85, 1.2), farHall(-5.2, -9.1, 4.3, 0.85, 1.2),
+  // 7: East crossroads street shop behind the well (overridden by westStreetLayout)
+  nearHall(-32.2, -2.8, 5.4, 4.0, 1.45, Math.PI / 2),
+  // 8: Two-storey riverside balcony restaurant/inn (aligned flush at angle=0 along the inn street)
+  nearHall(-12.6, 9.2, 6.8, 3.4, 2.0, 0),
+  // 9: Tiled waterfront store at the SE corner of the bridge foot, west wall flush at s=12.5
+  nearHall(14.2, 8.4, 3.4, 2.2, 1.3, 0),
+  // 10: SE crossroads corner hall (overridden by westStreetLayout)
+  nearHall(-31.2, 12.2, 6.6, 4.4, 1.55, 0),
+  // 11: Waterfront canopy stall west of the bridge foot, aligned with hall 9 across Bridge Avenue
+  nearHall(3.9, 8.4, 2.8, 1.8, 1.35, 0),
+  // 12: NW far-bank bridge-corner shop (east wall flush at s=5.5 along Bridge Avenue, d=-10.6)
+  farHall(4.1, -10.6, 2.8, 3.0, 1.35, 0),
   // 13..14: Attached frontage galleries on far-east shops 3 and 4
-  farHall(26.6, -9.5, 4.7, 0.85, 1.2), farHall(32.3, -9.3, 4.7, 0.85, 1.2),
-  // 15: Far-east corner shop
-  farHall(37.6, -10.3, 3.4, 2.8, 1.3),
-  // 16..17: Bridge-corner big hipped foreground hall and adjacent open waterfront eatery
-  nearHall(10.2, 15.2, 6.8, 4.6, 1.55, 0.16, true), nearHall(17.8, 13.6, 6.6, 3.8, 1.45, 0.06, true),
-  // 18: Far-east bridge-landing corner inn/shop
-  farHall(21.9, -9.5, 3.3, 2.5, 1.35, -0.22),
-  // 19..20: SW diagonal foreground shop and central foreground joined courtyard hall
-  nearHall(-42.8, 13.1, 6.6, 4.2, 1.55, -0.40), nearHall(-24.8, 14.3, 6.5, 4.1, 1.55, 0.04),
-  // 21..22: Iconic riverbend open teahouse and adjacent waterfront annex
-  nearHall(-26.0, 5.7, 5.6, 3.4, 1.5, 0.36), nearHall(-21.1, 6.4, 2.4, 1.8, 1.25, 0.22),
-  // 23: Upper riverbend shop (overridden by westStreetLayout)
-  nearHall(-29.5, -7.2, 4.5, 3.0, 1.35, 1.10),
-  // 24..25: Slanted hipped foreground hall beside the great spreading tree, and far-east cottage
-  nearHall(25.4, 16.4, 7.6, 4.4, 1.5, 0.30, true), nearHall(33.5, 19.6, 5.2, 3.6, 1.35, 0.22),
-  // 26: Festooned inn gateway (彩楼欢门) facing the bridge approach plaza
-  nearHall(-6.5, 12.2, 3.4, 3.0, 1.6, -0.45),
-  // 27: NW crossroads corner tavern (open front onto west street)
-  nearHall(-39.1, 4.4, 5.2, 3.6, 1.5, -0.10),
-  // 28..34: Western street & foreground courtyard shops (overridden by westStreetLayout)
-  nearHall(-46.8, 20.0, 6.4, 4.4, 1.5, -0.45, true),
-  nearHall(-44.8, 3.8, 5.0, 3.2, 1.35, 0.05), nearHall(-50.0, 14.2, 6.0, 4.0, 1.5, -0.35),
-  nearHall(-29.6, -13.5, 4.4, 3.0, 1.35, 1.38), nearHall(-33.0, 19.4, 7.0, 4.4, 1.5, -0.15, true),
-  nearHall(-37.2, -6.5, 5.6, 3.6, 1.45, -1.10), nearHall(-36.5, -13.5, 5.2, 3.6, 1.4, -1.25),
-  // 35..38: Foreground courtyard wings linking bend, inn & gateway, plus far-bank shop
-  nearHall(-19.2, 18.2, 6.2, 3.8, 1.5, -0.22),
-  nearHall(-12.5, 17.6, 5.4, 3.2, 1.5, -0.40, true),
-  nearHall(16.6, 19.0, 6.2, 3.6, 1.4, 0.05, true),
-  farHall(12.2, -9.2, 3.6, 2.4, 1.35, 0.12),
-  // 39..44: Subtle back-row Song village halls outside the scroll strip for whole-passage depth
-  farHall(-3.8, -15.8, 5.4, 3.2, 1.35, 0.04, true),
-  farHall(3.4, -15.6, 5.0, 3.0, 1.35, -0.05),
-  farHall(13.8, -16.0, 4.6, 3.0, 1.35, 0.25, true),
-  farHall(24.5, -16.4, 5.2, 3.2, 1.35, -0.08, true),
-  nearHall(-45.0, -11.6, 5.6, 3.6, 1.4, -0.15, true),
-  nearHall(-45.5, -4.4, 5.2, 3.4, 1.35, 0.08),
+  farHall(25.2, -9.1, 4.7, 0.85, 1.2), farHall(31.0, -9.1, 4.7, 0.85, 1.2),
+  // 15: Far-east corner shop (continuing the unified d=-10.6 far-bank row)
+  farHall(36.2, -10.6, 3.6, 3.0, 1.35, 0),
+  // 16: Big hipped SE bridge-corner hall (west wall flush at s=12.5, angle=0)
+  nearHall(15.7, 13.6, 6.4, 4.4, 1.55, 0, true),
+  // 17: Open waterfront eatery aligned strictly horizontal (angle=0) continuing the east quay row
+  nearHall(22.8, 13.4, 6.4, 3.8, 1.45, 0, true),
+  // 18: NE far-bank bridge-corner shop (west wall flush at s=12.5 along Bridge Avenue, d=-10.6)
+  farHall(14.1, -10.6, 3.2, 3.0, 1.35, 0),
+  // 19..20: SW and south-central crossroads halls (aligned flush on d=12.2, angle=0)
+  nearHall(-43.0, 12.2, 6.8, 4.4, 1.55, 0), nearHall(-24.0, 12.2, 6.4, 4.4, 1.55, 0),
+  // 21..22: Riverbend open teahouse and adjacent waterfront annex (aligned at angle=0 along E-W street)
+  nearHall(-27.2, 4.0, 5.8, 3.4, 1.55, 0), nearHall(-22.2, 4.9, 2.6, 1.8, 1.25, 0),
+  // 23: East crossroads street shop (overridden by westStreetLayout)
+  nearHall(-32.2, -9.4, 6.0, 4.0, 1.45, Math.PI / 2),
+  // 24..25: East waterfront halls continuing the strict angle=0 east quay row past the great tree
+  nearHall(30.8, 13.6, 6.4, 4.2, 1.5, 0, true), nearHall(36.8, 13.6, 4.2, 3.6, 1.35, 0),
+  // 26: Festooned inn gateway (彩楼欢门) aligned at angle=0 facing the street, banner over the plaza
+  nearHall(-3.8, 9.4, 3.4, 3.0, 1.6, 0),
+  // 27: NW crossroads corner tavern (flush on both streets, facing south onto E-W street)
+  nearHall(-42.4, 3.4, 5.8, 3.8, 1.55, 0),
+  // 28..34: Orthogonal western crossroads shop rows (overridden by westStreetLayout)
+  nearHall(-42.4, 19.2, 6.8, 4.4, 1.5, -Math.PI / 2, true),
+  nearHall(-42.2, -2.8, 5.4, 4.4, 1.4, -Math.PI / 2), nearHall(-50.6, 12.2, 6.6, 4.4, 1.5, 0),
+  nearHall(-32.2, -16.2, 6.0, 4.0, 1.45, Math.PI / 2), nearHall(-31.8, 19.2, 6.8, 4.4, 1.5, Math.PI / 2, true),
+  nearHall(-42.2, -9.6, 6.4, 4.4, 1.45, -Math.PI / 2), nearHall(-42.2, -16.6, 6.4, 4.4, 1.45, -Math.PI / 2),
+  // 35..36: South frontage of the inn street (north wall flush at d=14.6, angle=0)
+  nearHall(-17.4, 16.6, 6.2, 4.0, 1.5, 0),
+  nearHall(-10.4, 16.6, 6.2, 4.0, 1.5, 0, true),
+  // 37: East wall of Near Bridge Avenue south of hall 16 (west frontage flush at s=12.5)
+  nearHall(14.5, 19.6, 5.8, 4.0, 1.45, Math.PI / 2, true),
+  // 38: Far-east bank shop continuing the unified d=-10.6 far-bank row
+  farHall(18.8, -10.6, 4.6, 3.0, 1.35, 0),
+  // 39..40: Back row behind far-west shops (aligned at angle=0)
+  farHall(-5.2, -16.0, 5.2, 3.2, 1.4, 0, true),
+  farHall(-0.2, -16.0, 3.8, 3.2, 1.4, 0),
+  // 41..42: Flanking halls along the Far Bridge Avenue (frontages flush at s=5.5 and s=12.5)
+  farHall(3.9, -16.0, 5.4, 3.2, 1.4, -Math.PI / 2, true),
+  farHall(14.1, -16.0, 5.4, 3.2, 1.4, Math.PI / 2, true),
+  // 43: SW Bridge Avenue corner hall (east frontage flush at s=5.5, north wall flush at d=14.6)
+  nearHall(3.5, 17.6, 6.0, 4.0, 1.5, -Math.PI / 2, true),
+  // 44: Far-west shop continuing the north frontage of the E-W street (clean courtyard gap for west tree)
+  nearHall(-50.8, 3.4, 6.2, 3.8, 1.45, 0),
 ];
 applyWestStreetLayout(HALLS);
 for(const t of TRACED_BUILDINGS)Object.assign(HALLS[t.hall],tracedGround(t,GROUND_Y,HALLS[t.hall].height));
 for(const [gallery,parent] of [[5,0],[6,1],[13,3],[14,4]])HALLS[gallery].attachedTo=parent;
 HALLS.forEach(h=>{h.height=Math.max(h.height,MIN_EAVE_HEIGHT);});
-export const REFERENCE_TREE={s:26.8,d:10.72,size:1.85,form:"spreading" as const};
-// The Rainbow Bridge crosses diagonally from the near-left market approach to
-// the far-right bank (~-53°), matching Zhang Zeduan's diagonal composition and
-// revealing the iconic curved timber arch while landing solidly on both banks.
-const near={s:7.2,d:6.95},far={s:17.1,d:-6.25};
-export const BRIDGE={near,far,width:3.4,rise:2.4,
+export const REFERENCE_TREE={s:26.8,d:9.0,size:1.85,form:"spreading" as const};
+// The Rainbow Bridge crosses strictly perpendicular (-90°) to the Bian River,
+// with the main Bridge Avenue continuing straight off both ends of the arch.
+const near={s:9.0,d:6.4},far={s:9.0,d:-7.6};
+export const BRIDGE={near,far,width:3.4,rise:2.2,
   length:Math.hypot(far.s-near.s,far.d-near.d),
   angle:Math.atan2(far.d-near.d,far.s-near.s),
   center:{s:(near.s+far.s)/2,d:(near.d+far.d)/2}};
@@ -234,7 +237,7 @@ export function bridgeCoordinates(p:PassagePoint){
 const APPROACH_TRANSITION=2;
 export function streetAngle(x:number){
   const excess=Math.max(0,Math.abs(x)-BRIDGE.length/2);
-  const desired=x<0?-Math.PI*.35:-Math.PI*.42;
+  const desired=-Math.PI/2;
   return BRIDGE.angle+(desired-BRIDGE.angle)*Math.min(1,excess/APPROACH_TRANSITION);
 }
 export function bridgePoint(x:number,lateral=0):PassagePoint{
@@ -243,11 +246,16 @@ export function bridgePoint(x:number,lateral=0):PassagePoint{
   let d=BRIDGE.center.d+Math.max(-half,Math.min(half,x))*Math.sin(BRIDGE.angle);
   const excess=Math.max(0,Math.abs(x)-half),curve=Math.min(excess,APPROACH_TRANSITION);
   if(excess>0){
-    const desired=x<0?-Math.PI*.35:-Math.PI*.42;
+    const desired=-Math.PI/2;
     const rate=(desired-BRIDGE.angle)/APPROACH_TRANSITION;
-    s+=sign*(Math.sin(BRIDGE.angle+rate*curve)-Math.sin(BRIDGE.angle))/rate;
-    d+=sign*(Math.cos(BRIDGE.angle)-Math.cos(BRIDGE.angle+rate*curve))/rate;
-    if(excess>curve){s+=sign*(excess-curve)*Math.cos(desired);d+=sign*(excess-curve)*Math.sin(desired);}
+    if(Math.abs(rate)<1e-6){
+      s+=sign*excess*Math.cos(BRIDGE.angle);
+      d+=sign*excess*Math.sin(BRIDGE.angle);
+    }else{
+      s+=sign*(Math.sin(BRIDGE.angle+rate*curve)-Math.sin(BRIDGE.angle))/rate;
+      d+=sign*(Math.cos(BRIDGE.angle)-Math.cos(BRIDGE.angle+rate*curve))/rate;
+      if(excess>curve){s+=sign*(excess-curve)*Math.cos(desired);d+=sign*(excess-curve)*Math.sin(desired);}
+    }
   }
   const angle=streetAngle(x);
   return {s:s-lateral*Math.sin(angle),d:d+lateral*Math.cos(angle)};
@@ -280,8 +288,8 @@ export function bridgeHeight(x: number): number {
 }
 export const BOATS = [
   {...BRIDGE.center,length:10.6,width:1.85,cabin:false,angle:BRIDGE.angle+Math.PI/2},
-  {s:-17.5,d:-4.2,length:4.1,width:1.5,cabin:true,angle:.52},
-  {s:-14.5,d:-6.2,length:2.31,width:1,cabin:false,angle:.65},
-  {s:-3.5,d:-0.6,length:5.32,width:1.1,cabin:false,angle:-.28},
-  {s:29.0,d:5.8,length:2.33,width:.8,cabin:false,angle:-.25},
+  {s:-17.2,d:-4.6,length:4.1,width:1.5,cabin:true,angle:.52},
+  {s:-14.5,d:-6.0,length:2.31,width:1,cabin:false,angle:1.05},
+  {s:-3.5,d:-0.8,length:5.32,width:1.1,cabin:false,angle:-.12},
+  {s:29.0,d:2.6,length:2.33,width:.8,cabin:false,angle:-.04},
 ];
