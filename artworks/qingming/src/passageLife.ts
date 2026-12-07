@@ -185,16 +185,16 @@ export const FEATURE_TREES: (PassagePoint & {
 const observedTrees = [
   {
     id: "west-bend-pollard",
-    s: -32.2,
-    d: 3.8,
+    s: -29.6,
+    d: 2.6,
     size: 1.25,
     form: "spreading",
   },
   {
     id: "bend-roof-pollard",
-    s: -19.2,
-    d: 5.8,
-    size: 1.15,
+    s: -17.0,
+    d: 6.2,
+    size: 1.1,
     form: "spreading",
   },
   {
@@ -217,21 +217,21 @@ const observedTrees = [
   {
     id: "crossroads-west-old-tree",
     s: -46.5,
-    d: 4.2,
+    d: 4.4,
     size: 1.35,
     form: "spreading",
   },
-  { id: "crossroads-north-tree", s: -46.6, d: -6.8, size: 1.0, form: "spreading" },
+  { id: "crossroads-north-tree", s: -48.2, d: -7.2, size: 1.0, form: "spreading" },
   // Willows and an old tree stand on the far bank where the river turns.
   { id: "far-bend-old-tree", s: -12.6, d: -10.8, size: 1.3, form: "spreading" },
-  { id: "far-bend-pollard", s: -14.2, d: -14.8, size: 1.0, form: "pollard" },
+  { id: "far-bend-pollard", s: -14.8, d: -15.2, size: 1.0, form: "pollard" },
   { id: "far-bend-rear-tree", s: -10.8, d: -13.5, size: 0.85, form: "spreading" },
-  { id: "far-bend-upstream-tree", s: -16.6, d: -20.5, size: 1.1, form: "spreading" },
+  { id: "far-bend-upstream-tree", s: -17.8, d: -21.0, size: 1.1, form: "spreading" },
   // Back-row village trees framing the wider diorama outskirts.
-  { id: "far-back-west-tree", s: -8.8, d: -15.6, size: 1.05, form: "spreading" },
+  { id: "far-back-west-tree", s: -9.8, d: -16.0, size: 1.05, form: "spreading" },
   { id: "far-back-east-tree", s: 25.4, d: -15.4, size: 1.05, form: "spreading" },
-  { id: "west-back-grove-tree", s: -46.8, d: -14.0, size: 1.15, form: "spreading" },
-  { id: "west-edge-tree", s: -47.2, d: -2.2, size: 1.1, form: "pollard" },
+  { id: "west-back-grove-tree", s: -51.2, d: -14.0, size: 1.15, form: "spreading" },
+  { id: "west-edge-tree", s: -48.2, d: -1.8, size: 1.1, form: "pollard" },
 ] as const;
 // Traced roots and elevated crowns are deliberately distinct from generic
 // decorative planting. Do not silently erase a reference tree at a roof edge.
@@ -241,13 +241,13 @@ STREET_OBSTACLES.push(
   ...FEATURE_TREES.map((t) => ({ s: t.s, d: t.d, radius: 0.45 * t.size })),
 );
 // Keep a tall willow grove clear before allocating the denser market.
-const willowGrove = reserve({ s: 18.8, d: -14.5 }, 1.1, "willow")
-  ? [{ s: 18.8, d: -14.5, kind: "willow" as const, size: 1.15 }]
+const willowGrove = reserve({ s: 20.6, d: -15.2 }, 1.1, "willow")
+  ? [{ s: 20.6, d: -15.2, kind: "willow" as const, size: 1.15 }]
   : [];
 export const MARKET: (PassagePoint & { parasol: boolean; size: number })[] = [];
 // Small roadside counters fill the street edges before the broader market.
 for (const lateral of [-2.55, 2.55, -3.75, 3.75, -4.85, 4.85]) {
-  for (let x = -19.3; x <= 15.3 && MARKET.length < 16; x += 1.2) {
+  for (let x = -21.5; x <= 18.5 && MARKET.length < 18; x += 1.2) {
     if (Math.abs(x) < BRIDGE.length / 2 + 0.8) continue;
     const p = bridgePoint(x, lateral);
     if (reserve(p, 0.5, "market"))

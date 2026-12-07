@@ -5,11 +5,11 @@ export const MOORED_BOATS = [
   {s:-9.2,d:-4.85,length:7.6,width:1.25,cabin:true,angle:.02,side:"far" as BankSide},
   {s:0.4,d:-4.85,length:7.6,width:1.25,cabin:true,angle:-.02,side:"far" as BankSide},
   {s:28.5,d:-5.05,length:10.2,width:1.35,cabin:true,angle:-.02,side:"far" as BankSide},
-  {s:-20.6,d:-9.2,length:2.49,width:1.05,cabin:true,angle:.087,side:"near" as BankSide},
-  {s:-22.0,d:-6.55,length:3.46,width:1.25,cabin:true,angle:-.22,side:"near" as BankSide},
-  {s:-21.7,d:-4.25,length:4.61,width:1.45,cabin:true,angle:.30,side:"near" as BankSide},
-  {s:-21.7,d:-2.2,length:4.48,width:1.10,cabin:false,angle:.22,side:"near" as BankSide},
-  {s:-20.1,d:0.05,length:7.32,width:1.65,cabin:true,angle:.18,side:"near" as BankSide},
+  {s:-23.0,d:-9.2,length:2.49,width:1.05,cabin:true,angle:.12,side:"near" as BankSide},
+  {s:-23.0,d:-6.55,length:3.46,width:1.25,cabin:true,angle:-.18,side:"near" as BankSide},
+  {s:-22.0,d:-4.25,length:4.61,width:1.45,cabin:true,angle:.30,side:"near" as BankSide},
+  {s:-21.4,d:-2.2,length:4.48,width:1.10,cabin:false,angle:.24,side:"near" as BankSide},
+  {s:-19.2,d:0.2,length:7.32,width:1.65,cabin:true,angle:.22,side:"near" as BankSide},
 ];
 export function mooredBoatPose(index:number,time:number){
   const boat=MOORED_BOATS[index],phase=time*.65+index*1.71;

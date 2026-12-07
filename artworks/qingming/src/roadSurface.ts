@@ -8,12 +8,11 @@ import {
 } from "./passageLayout";
 import { bankCenter } from "./passageSpace";
 
-// Straight N-S crossroads street (s = -37.2) meeting a clean E-W shop street
-// (d = 7.6 through crossroads, d = 12.6 along the 2-storey inn and festooned
-// gateway straight into the perpendicular Bridge Avenue at s = 9.0).
+// Riverside crossroads street runs parallel to the curving west riverbank
+// between 34/33/29 and 31/23/7, meeting the E-W shop/inn street cleanly.
 export const CROSSROADS_ROUTES = [
-  [[-58, 7.6], [-45, 7.6], [-37.2, 7.6], [-28.0, 7.6], [-19.2, 7.6], [-18.2, 12.6], [-12.0, 12.6], [-4.0, 12.6], [3.5, 12.6], [6.4, 12.6]],
-  [[-37.2, -30], [-37.2, -16], [-37.2, -8], [-37.2, 0], [-37.2, 7.6], [-37.2, 16], [-37.2, 28]],
+  [[-58, 7.8], [-45, 7.8], [-35.8, 7.8], [-27.5, 8.2], [-19.2, 8.6], [-17.8, 12.6], [-12.0, 12.6], [-4.0, 12.6], [3.5, 12.6], [6.4, 12.6]],
+  [[-46.0, -30], [-40.0, -15.8], [-37.2, -9.5], [-34.6, -2.9], [-35.8, 4.0], [-35.8, 7.8], [-35.8, 16.0], [-35.8, 28.0]],
 ];
 
 const half = BRIDGE.length / 2;
