@@ -15,6 +15,7 @@ import { riverShader } from "./riverSurface";
 // Geometry-space pigment stays attached while subjects and camera move.
 // Supports the 5 living-scroll art styles with Song tile/timber grain and 5-tone ink AO.
 export const paintingAmount = { value: 1 };
+export const hullWashes = Array.from({length:16},()=>new THREE.Vector4(1e3,1e3,0,0));
 export const waterTime = { value: 0 };
 
 function classifySurface(color: number, ground: boolean, bank: boolean, water: boolean, foliage: boolean): number {
@@ -58,6 +59,7 @@ export function paintMaterial(
       ground: { value: ground ? 1 : 0 },
       water: { value: water ? 1 : 0 },
       waterTime,
+      hullWashes:{value:hullWashes},
       foliage: { value: foliage ? 1 : 0 },
     },
     transparent: true,
@@ -78,6 +80,7 @@ export function paintMaterial(
       }`,
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
+      uniform vec4 hullWashes[16];
       uniform vec3 pigment;uniform vec3 alternatePigment;uniform float paletteAmount;uniform vec3 palettePaper;uniform vec3 paletteInk;
       uniform vec4 styleSurface;uniform vec4 styleFinish;uniform float surfaceKind;
       uniform vec3 roadPigment;uniform vec3 alternateRoadPigment;uniform float bank;
@@ -153,6 +156,10 @@ export function paintMaterial(
           painted*=1.-smoothstep(.45,.95,fiber)*.08*tileDetail-underArch;
         }
 
+        if(surfaceKind>2.5 && surfaceKind<3.5){
+          float leafWash=noise(stroke*.9+vec3(6.1,1.2,8.));
+          painted=mix(painted,localPigment*(.6+leafWash*.95),.75);
+        }
         // Five-Tone Ink AO & Directional Raking Light
         float cavity=(1.-sunDot)*shadowContrast*.26 + clamp(-n.y,0.,1.)*aoStrength*.28;
         painted=mix(painted,paletteInk,clamp(cavity,0.,.52));
@@ -177,9 +184,24 @@ export function paintMaterial(
           painted=mix(bed,sky,.18+fresnel*.42+flow*.10);
           painted=mix(painted,paper,shallows*(.12+underwash*.18));
           // Rainbow Bridge timber arch & moored hull reflection wash in water
-          float bridgeDist=abs(river.x-8.95+river.y*.20);
-          float bridgeRefl=(1.-smoothstep(1.1,2.8,bridgeDist))*(1.-shallows*.55);
-          painted=mix(painted,mix(paletteInk,vec3(.38,.31,.21),.55),bridgeRefl*(.20+.12*shadowContrast));
+          float bridgeDist=abs(river.x-9.+.08*sin(river.y*5.-waterTime*.85));
+          float bridgeRefl=(1.-smoothstep(1.45,2.45,bridgeDist))*(1.-shallows*.55);
+          painted=mix(painted,mix(paletteInk,vec3(.38,.31,.21),.55),bridgeRefl*(.39+.12*shadowContrast));
+          float soak=0.;
+          vec2 q=river+vec2(.045*sin(river.y*27.+waterTime),.065*sin(river.x*4.-waterTime)+.03*sin(river.x*30.));
+          for(int k=0;k<16;k++){
+            vec4 hull=hullWashes[k];
+            vec2 rel=q-hull.xy-vec2(.04,.18);
+            float along=clamp(dot(rel,hull.zw)/max(.01,dot(hull.zw,hull.zw)),-1.,1.);
+            float r=length(rel-along*hull.zw);
+            float radius=clamp(length(hull.zw)*.28,.46,1.15);
+            soak=max(soak,1.-smoothstep(radius*.18,radius*1.28,r));
+          }
+          painted=mix(painted,vec3(.03,.09,.085),soak*(.34+.32*flow));
+          painted=mix(painted,vec3(.034,.175,.16),(.21+.23*flow)*(1.-shallows)*mineralMix);
+          float streak=sin(river.y*26.+sin(river.x*1.8-waterTime*.48)*1.8+sin(river.y*7.));
+          float glint=smoothstep(.84,.98,streak)*smoothstep(.44,.81,noise(vec3(river.x*.85-waterTime*.28,river.y*6.,8.)));
+          painted=mix(painted,paper,glint*.29*(1.-soak));
           float light=pow(max(0.,dot(reflect(-normalize(vec3(-.4,1.,.6)),normal),eye)),55.);
           float caustic=pow(.5+.5*sin(river.x*15.+sin(river.y*9.-waterTime*.7)*1.8-waterTime),16.);
           painted+=vec3(.16,.18,.15)*light*.8;
@@ -188,6 +210,11 @@ export function paintMaterial(
           painted=mix(painted,paper,smoothstep(.94,1.,ripple)*smoothstep(.50,.73,flow)*.19);
         }
         if(bank>.5){
+          float path=wornRoad(scrollCoord);
+          float grassy=noise(vec3(scrollCoord*vec2(.66,1.4),8.));
+          float moss= (1.-smoothstep(.18,1.55,abs(shore-.28))) * (.12+.54*grassy);
+          painted=mix(painted,vec3(.21,.31,.118),moss*(1.-path*.84)*mineralMix);
+          painted*=1.-.14*noise(vec3(scrollCoord*.46,3.8))*(1.-path);
           float wet=1.-smoothstep(-.15,.75,shore);
           painted*=1.-wet*(.11+noise(vec3(river*9.,2.))*.14);
           painted=mix(painted,paper,wet*noise(vec3(river*4.,9.))*.15);
@@ -198,6 +225,14 @@ export function paintMaterial(
           float riverMist=water>.5 ? (.22+.18*noise(vec3(river*.35,1.7))) : 0.;
           painted=mix(painted,mix(paper,vec3(.92,.94,.91),.35),clamp((farMist*.48+riverMist)*max(0.,styleFinish.y-.2),0.,.58));
         }
+        // A thin, broken veil ties the far buildings together.
+        float distanceWash=1.-smoothstep(-21.,-5.,scrollCoord.y);
+        painted=mix(painted,paper,distanceWash*(.10+.08*wash));
+        if(surfaceKind>.5 && surfaceKind<1.5){
+          vec3 tileShade=mix(vec3(.045,.057,.072),vec3(.18,.19,.17),wash);
+          painted=mix(painted,tileShade,.26*mineralMix);
+        }
+        painted=mix(painted,pow(max(painted,vec3(0.)),vec3(1.12)),.68*mineralMix);
         vec3 result=mix(localPigment*shade,painted,painting);
         float alpha=paintingEdgeAlpha(point);
         if(alpha<.001)discard;

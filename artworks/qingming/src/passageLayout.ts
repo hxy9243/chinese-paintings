@@ -261,14 +261,19 @@ export function bridgePoint(x:number,lateral=0):PassagePoint{
 }
 // Looser browsing groups leave gaps between counters and river watchers.
 export const BRIDGE_PEOPLE_PER_SIDE = 20;
+// A seller and customer straddle the centre of a real counter. The simulation
+// and the rendered figures must reserve the very same piece of deck.
+const counters = [-5.6,-4.18,-2.8,-1.45,0,2.8,4.22,5.6];
+export function bridgeStation(i:number) {
+  const group=Math.floor(i/8),role=Math.floor(i/2)%4;
+  const shift=(i%2?1:-1)*.085;
+  return (group-2)*2.8+shift+[-.90,-.226,.226,.81][role];
+}
 export const BRIDGE_SHOPS = [-1, 1].flatMap((side) =>
   Array.from({ length: 8 }, (_, i) => {
     const station = 1 + i * 4;
     return {
-      x:
-        -BRIDGE.length / 2 +
-        0.4 +
-        (station * (BRIDGE.length - 0.8)) / 31,
+      x: counters[i]+side*.085,
       lateral: side * (BRIDGE.width / 2 + 0.04),
       width: 0.84,
       depth: 0.24,

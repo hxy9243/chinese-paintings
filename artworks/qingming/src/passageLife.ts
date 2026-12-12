@@ -11,7 +11,7 @@ import { STREET_OBSTACLES, offStreet } from "./streetRoutes";
 import {
   REFERENCE_TREE,
   BRIDGE,
-  BRIDGE_PEOPLE_PER_SIDE,
+  BRIDGE_PEOPLE_PER_SIDE, bridgeStation,
   GROUND_Y,
   HALLS,
   bridgeHeight,
@@ -318,7 +318,9 @@ export function shopperPose(index: number, time: number, seed = 0) {
     s,
     d,
     y: GROUND_Y,
-    angle: p.moving ? p.angle : Math.atan2(shop.d - d, shop.s - s),
+    angle: Math.atan2(shop.d-d,shop.s-s)+p.pivot*Math.atan2(
+      Math.sin(p.angle-Math.atan2(shop.d-d,shop.s-s)),
+      Math.cos(p.angle-Math.atan2(shop.d-d,shop.s-s))),
   };
 }
 export type NatureKind = "bare" | "spring" | "willow" | "reed" | "rock";
@@ -386,16 +388,10 @@ export function residentPose(index: number, time: number, seed = 0) {
   return { ...p, s: home.s + p.s, d: home.d + p.d, y: GROUND_Y };
 }
 export function observerPose(index: number, time: number, seed = 0) {
-  const home =
-    -BRIDGE.length / 2 +
-    0.4 +
-    (Math.floor(index / 2) * (BRIDGE.length - 0.8)) /
-      (BRIDGE_PEOPLE_PER_SIDE - 1);
-  const p = wander(index + 200, time, 0.005, seed),
-    x = home + p.s;
+  const x=bridgeStation(index);
   return {
-    ...p,
-    ...bridgePoint(x, index % 2 ? 1.32 : -1.32),
+    moving:false, stride:0,
+    ...bridgePoint(x, index % 2 ? 1.34 : -1.34),
     y: bridgeHeight(x),
     angle: BRIDGE.angle + (index % 2 ? Math.PI / 2 : -Math.PI / 2),
   };

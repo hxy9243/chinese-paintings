@@ -1,3 +1,4 @@
+import { walkCycle,browse,inspectWare,shelterInk,groundInk,sweepOar,haulLine } from "./livingActions";
 import * as THREE from "three";
 import {buildScrollTree} from "./referenceTrees";
 import {buildCrossroadsHouse,buildDistantReferenceHouse,buildReferenceHouse} from "./crossroadsArchitecture";
@@ -10,7 +11,7 @@ import { REFERENCE_AZIMUTH, scrollPoint } from "./scrollLayout";
 import {
   paintMaterial,
   paintingAmount,
-  waterTime,
+  waterTime, hullWashes,
   createDryInk,
   brushEdges,
 } from "./paintMaterial";
@@ -1286,6 +1287,17 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     {building:8,x:.7,y:HALLS[8].height*.52+.04,z:HALLS[8].depth*.39,variant:0},
     {building:26,x:.25,y:.07,z:HALLS[26].depth*.62,variant:9},
   ].map(site=>({...site,rig:addPerson(detailedBuildings[site.building].root,site.variant,"building-occupant")}));
+  shelterInk(group,[
+    ...HALLS.map(h=>({...h,round:false})),
+    ...MARKET.map(h=>({...h,width:1.35*h.size,depth:1.02*h.size,angle:0,round:true})),
+    ...FEATURE_TREES.map(h=>({...h,width:h.size*1.4,depth:h.size*.91,angle:0,round:true})),
+  ]);
+  const contact=groundInk(group,[...people,...observers,...shoppers,...residents,...crossroadsPeople,...vendors]);
+  const oars=boats.map((boat,i)=>sweepOar(boat,BOATS[i].width,BOATS[i].length));
+  const roofTeam=crew.filter(c=>c.boat===0&&c.station.role==="roof").sort((a,b)=>a.station.z-b.station.z);
+  const tension=haulLine(boats[0],roofTeam.map(c=>c.rig));
+  const mainMast=boats[0].getObjectByName("mast-hinge")!;
+  const mainRig=boats[0].getObjectByName("lowering-sail-rig")!;
   crowd.finish();
   function animatePerson(
     p: (typeof people)[number],
@@ -1294,9 +1306,12 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     pose: ReturnType<typeof walkPose>,
   ) {
     const idle = idleMotion(id, time, seed),
-      stride = pose.moving ? Math.sin(pose.stride + id) : 0;
+      local=pose as typeof pose & {stepWeight?:number,browse?:number},
+      phase=pose.stride+(local.stepWeight===undefined?id:0),
+      weight=pose.strideWeight??(pose.moving?(local.stepWeight??1):0),
+      stride = Math.sin(phase)*weight;
     p.group.position.copy(scrollPoint(pose.s, pose.d));
-    p.group.position.y = pose.y + idle.breath + Math.abs(stride) * 0.003;
+    p.group.position.y = pose.y;
     p.group.rotation.set(
       0,
       REFERENCE_AZIMUTH - pose.angle + Math.PI / 2 + idle.look,
@@ -1306,28 +1321,37 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     const profile=FIGURE_TYPES[p.group.userData.variant % FIGURE_TYPES.length];
     const holding=['ledger','scroll','cup'].includes(profile.load);
     const loaded=profile.load==='baskets',elder=profile.name==='elder';
-    const step=loaded?.30:elder?.24:.42;
-    p.left.rotation.x=stride*step;p.right.rotation.x=-stride*step;
+    const robed=["woman","scholar","attendant"].includes(profile.name);
+    const step=loaded?.30:elder?.24:robed?.29:.42;
+    const b=bridgeCoordinates(pose);
+    const grade=Math.abs(b.cross)<1.65?(bridgeHeight(b.along+.05)-bridgeHeight(b.along-.05))*10*Math.cos(pose.angle-BRIDGE.angle):0;
+    walkCycle(p,phase,weight,step,grade);
     p.leftArm.rotation.x=holding?-.12-stride*.035:loaded?-.22-stride*.06:-stride*.26;
     p.rightArm.rotation.x=holding?-.12+stride*.035:loaded?.015+stride*.008:stride*.26;
+    if(profile.load==="staff")p.rightArm.rotation.x=stride*.055;
+    if(profile.load==="basket")p.rightArm.rotation.x=stride*.12;
     p.head.rotation.y=idle.look*1.8;
+    p.torso.position.y=.265+idle.breath*.64;
     p.head.rotation.x=loaded?.13:elder?.09:0;
     // Looking over the bridge rail and reaching toward wares are distinct from
     // a walking cycle. Offsets are derived from absolute time, including seeks.
     if(p.group.name==='bridge-observer'){
       const a=bridgeActivity(id-200,time,seed);
-      p.group.rotation.set(0,REFERENCE_AZIMUTH-BRIDGE.angle-a.facing+Math.PI/2,0);
+      p.group.rotation.set(0,REFERENCE_AZIMUTH-BRIDGE.angle-a.facing+Math.PI/2+idle.look*.18,0);
       p.torso.rotation.set(a.torso,a.twist,0);
       p.leftArm.rotation.set(a.leftArm,0,a.leftSpread);
       p.rightArm.rotation.set(a.rightArm,0,a.rightSpread);
       p.leftElbow.rotation.x=a.leftElbow;p.rightElbow.rotation.x=a.rightElbow;
       p.head.rotation.set(a.headPitch,a.headTurn,0);
       p.left.rotation.x=0;p.right.rotation.x=0;
-    }else if(!pose.moving&&p.group.name==='shop-visitor'){
-      p.rightArm.rotation.x=-.65+Math.sin(time*.55+id)*.09;
-      p.head.rotation.x=.16;p.head.rotation.y+=.12;
+    }else if(p.group.name==='shop-visitor'){
+      browse(p,id,time,seed,local.browse??0);
+    }else if(!pose.moving&&!holding&&!loaded){
+      const pause=(1+Math.sin(time*1.3+id))*.5;
+      p.torso.rotation.y+=.24*pause;
+      p.head.rotation.y+=.36*pause;
+      p.leftElbow.rotation.x-=.53*pause;
     }
-
   }
   return {
     group,
@@ -1415,13 +1439,45 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       shoppers.forEach((p, i) =>
         animatePerson(p, i + 300, time, shopperPose(i, time, seed)),
       );
+      const barge=boatPose(0,time);
+      const distance=rigBridgeDistance(0,barge);
+      const active=THREE.MathUtils.smoothstep(distance,4.6,5.6)*(1-THREE.MathUtils.smoothstep(distance,9.5,11));
+      const approach=1-THREE.MathUtils.smoothstep(Math.abs(barge.s-BRIDGE.center.s),5,12);
+      for(let i=0;i<observers.length;i++){
+        const p=observers[i],role=p.group.userData.activity;
+        if(role==="vendor")inspectWare(p,observers[i+2],i,time,seed);
+        if(role==="river-watcher"||role==="conversation"){
+          const near=(barge.s-BRIDGE.center.s)*(i%2?1:-1);
+          const look=approach*THREE.MathUtils.smoothstep(near,-1,1.4);
+          const b=bridgeCoordinates(observerPose(i,time,seed));
+          const target=Math.atan2(barge.d-BRIDGE.center.d+b.along,Math.max(2,near))*(i%2?-1:1);
+          const lean=look*(.65+.35*Math.sin(time*1.44-i*.94));
+          if(role==="river-watcher"){
+            p.head.rotation.y+=target*look*.72;
+            p.head.rotation.x+=.26*lean;
+            p.torso.rotation.y+=target*look*.36;
+            p.torso.rotation.x+=.21*lean;
+            p.leftArm.rotation.x-=.48*lean;
+          }else{
+            p.torso.rotation.y+=(i%2?1:-1)*.64*lean;
+            p.head.rotation.y+=(i%2?1:-1)*.6*look;
+          }
+        }
+      }
       vendors.forEach((p,i)=>{
         const site=vendorSites[i],idle=idleMotion(i+700,time,seed),seated=i%6===1 || i%6===4;
         p.group.position.copy(site.position);p.group.position.y+=idle.breath-(seated?.10:0);
         p.group.rotation.set(.04,site.turn+idle.look,0);
         p.head.rotation.set(.17,idle.look,0);
-        p.leftArm.rotation.x=-.75+Math.sin(time*.6+i)*.08;
-        p.rightArm.rotation.x=-1.05+Math.sin(time*.6+i+.5)*.13;
+        const phase=(time/(5.5+(i%5)*.75)+i*.381)%1;
+        const bend=THREE.MathUtils.smoothstep(phase,.05,.26)*(1-THREE.MathUtils.smoothstep(phase,.37,.61));
+        const lift=THREE.MathUtils.smoothstep(phase,.38,.58)*(1-THREE.MathUtils.smoothstep(phase,.72,.89));
+        p.torso.rotation.set(.07+bend*.38,(i%2?1:-1)*(.44*bend-.42*lift),0);
+        p.head.rotation.x=.1+.35*bend-.12*lift;
+        p.leftArm.rotation.x=-.48-.42*bend-.52*lift;
+        p.rightArm.rotation.x=-.54-.30*bend-.74*lift;
+        p.leftElbow.rotation.x=-.46-.41*lift;
+        p.rightElbow.rotation.x=-.39-.24*bend-.46*lift;
         p.left.rotation.x=seated?-.9:0;p.right.rotation.x=seated?-.9:0;
       });
       drivers.forEach((p, i) => {
@@ -1433,7 +1489,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
         const seatHeight=(kind==="pack-horse"?.9*1.6:.52)*parentScale;
         const localHeight=kind==="handcart"||kind==="pack-horse"?0:(seatHeight-.22*PERSON_SCALE)/parentScale;
         p.group.position.set(kind==="handcart"?.5:kind==="pack-horse"?1.9:-.42,localHeight+idle.breath,0);
-        const walking=kind==="handcart"||kind==="pack-horse",stride=walking?Math.sin(time*3+i)*.32:0;
+        const walking=kind==="handcart"||kind==="pack-horse",stride=walking?Math.sin(cartPose(i,time).traveled*15+i)*.32:0;
         p.left.rotation.x=walking?stride:-.8;p.right.rotation.x=walking?-stride:-.8;
         p.leftArm.rotation.x=walking?-.5:-.35;p.rightArm.rotation.x=walking?-.5:-.35;
         p.group.rotation.set(
@@ -1442,25 +1498,6 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
           idle.lean * 0.5,
         );
       });
-      crew.forEach(({ rig: p, station }, i) => {
-        const idle = idleMotion(i + 500, time, seed),pull=Math.sin(time*.9+i)*.12;
-        p.group.position.set(station.x,station.y+idle.breath,station.z);
-        p.group.rotation.set(station.role==="haul"?.14+pull:idle.lean,station.facing+idle.look,idle.lean);
-        p.leftArm.rotation.x=station.role==="passenger"?-.18:-.85-pull;
-        p.rightArm.rotation.x=station.role==="roof"?-1.35:-.72+pull;
-        p.leftElbow.rotation.x=-.35;p.rightElbow.rotation.x=-.45;
-        p.head.rotation.y=idle.look;
-      });
-      buildingPeople.forEach(({rig:p,...site},i)=>{
-        const idle=idleMotion(i+900,time,seed);
-        p.group.position.set(site.x,site.y+idle.breath,site.z);
-        p.group.rotation.y=i>1?Math.PI/2:0;
-        p.rightArm.rotation.x=i>1?-1.3+Math.sin(time*1.5+i)*.28:-.6;
-        p.leftArm.rotation.x=-.65;p.head.rotation.y=idle.look;
-      });
-      for(const vessel of [...boats,...moored])for(const child of vessel.children){
-        if(child.name.startsWith('boat-detail-'))child.visible=child.name==='boat-detail-'+(plantShown===0?0:2);
-      }
       boats.forEach((vessel, i) => {
         const pose = boatPose(i, time);
         const rig=vessel.getObjectByName("lowering-sail-rig");
@@ -1483,6 +1520,44 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
           REFERENCE_AZIMUTH + Math.PI / 2 - pose.angle,
           pose.roll,
         );
+      });
+      crew.forEach(({rig:p,station,boat},i)=>{
+        const idle=idleMotion(i+500,time,seed);
+        const moored=boat>=boats.length;
+        const pull=station.role==="roof" || station.role==="haul";
+        const rhythm=time*(moored?.92:1.82)+boat*1.79-station.z*.47;
+        const effort=boat===0?active:moored?.12:.24;
+        const heave=(.5+.5*Math.sin(rhythm))**1.65;
+        const work=heave*effort;
+        const crouch=station.role==="roof"?(boat===0?approach:.35)*(.55+.35*Math.cos(rhythm)):0;
+        p.group.position.set(station.x,station.y-.084*crouch,station.z);
+        p.group.rotation.set(0,station.facing+idle.look*.45,0);
+        p.torso.rotation.set(.08+idle.lean+(pull?.14+work*.46:0)+crouch*.44,.1*Math.sin(rhythm),idle.lean);
+        p.left.rotation.x=.17-.58*crouch;p.right.rotation.x=-.18-.58*crouch;
+        for(const name of ["left-shin","right-shin"])p.group.userData.bones[name].rotation.x=.99*crouch;
+        p.leftArm.rotation.set(pull?-.63-.52*effort+work*.36:-.28,0,-.08);
+        p.rightArm.rotation.set(pull?-.54-.58*effort+work*.41:-.4,0,.07);
+        p.leftElbow.rotation.set(-.34-.67*work,0,0);
+        p.rightElbow.rotation.set(-.46-.65*work,0,0);
+        p.head.rotation.set(-.12*work+.17*crouch,idle.look*2+.2*Math.cos(rhythm*.55),0);
+        if(station.role==="steer"&&!moored)oars[boat](p,time,boat);
+      });
+      buildingPeople.forEach(({rig:p,...site},i)=>{
+        const idle=idleMotion(i+900,time,seed);
+        p.group.position.set(site.x,site.y+idle.breath,site.z);
+        p.group.rotation.y=i>1?Math.PI/2:0;
+        p.rightArm.rotation.x=i>1?-1.3+Math.sin(time*1.5+i)*.28:-.6;
+        p.leftArm.rotation.x=-.65;p.head.rotation.y=idle.look;
+      });
+      for(const vessel of [...boats,...moored])for(const child of vessel.children){
+        if(child.name.startsWith('boat-detail-'))child.visible=child.name==='boat-detail-'+(plantShown===0?0:2);
+      }
+      [...boats,...moored].forEach((v,i)=>{
+        if(!hullWashes[i])return;
+        const c=Math.cos(REFERENCE_AZIMUTH),s=Math.sin(REFERENCE_AZIMUTH);
+        const {x,z}=v.position,a=REFERENCE_AZIMUTH+Math.PI/2-v.rotation.y;
+        const half=boatLayouts[i].length*.4;
+        hullWashes[i].set(c*x-s*z,s*x+c*z,half*Math.cos(a),half*Math.sin(a));
       });
       // Lines follow the gently bobbing boats while their shore posts stay fixed.
       ties.forEach(({ vessel, index, side, point, rope }) => {
@@ -1528,6 +1603,11 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
         p.leftElbow.rotation.x=-.5;p.rightElbow.rotation.x=-.5;
         p.head.rotation.set(0,idle.look,0);
       });
+      const top=new THREE.Vector3(0,mainRig.userData.mastHeight,0);
+      mainMast.updateWorldMatrix(true,false);
+      top.applyMatrix4(mainMast.matrixWorld).applyMatrix4(boats[0].matrixWorld.clone().invert());
+      tension(top,new THREE.Vector3(.28,.46,BOATS[0].length*.4));
+      contact();
       crowd.update(camera, viewportHeight, preview);
       for (let i = 0; i < RIPPLE_COUNT; i++) {
         const ripple = riverRipple(i, time);

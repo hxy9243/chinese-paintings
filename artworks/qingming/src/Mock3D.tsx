@@ -31,7 +31,7 @@ type StudyApi = {
   invalidate:()=>void;
   view: (angle: number, pitch?: number) => void;
   roll: (angle: number) => void;
-  travel: (s: number, overview?: boolean, depth?: number) => void;
+  travel: (s: number, overview?: boolean, depth?: number, yaw?:number) => void;
   zoom: (factor: number) => void;
   reset: () => void;
   painting: (enabled: boolean) => void;
@@ -201,14 +201,14 @@ export default function Mock3D() {
           THREE.MathUtils.clamp(degrees, -CAMERA_LIMITS.roll, CAMERA_LIMITS.roll),
         );
       },
-      travel(s, overview = false, depth = 0) {
+      travel(s, overview = false, depth = 0,yaw=0) {
         controls.target.copy(scrollPoint(overview?-10:s, overview?-1:depth));
         controls.target.y = 1.1;
         camera.zoom = overview ? defaultZoom : 1.8;
         camera.updateProjectionMatrix();
         rollAngle = 0;
         setRoll(0);
-        position(0, 0);
+        position(yaw, 0);
       },
       painting(enabled) {
         invalidate();
@@ -361,7 +361,7 @@ export default function Mock3D() {
               <button
                 key={stop.id}
                 disabled={!ready}
-                onClick={() => {api.current?.travel(stop.s, false, stop.depth);setReferenceArea(stop.id==="crossroads"?"crossroads":stop.id==="bend"?"bend":"bridge");}}
+                onClick={() => {api.current?.travel(stop.s, false, stop.depth, "yaw" in stop ? stop.yaw : 0);setReferenceArea(stop.id==="crossroads"?"crossroads":stop.id==="bend"?"bend":"bridge");}}
               >
                 {lang === "en" ? stop.en : stop.zh}
               </button>

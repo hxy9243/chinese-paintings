@@ -4,7 +4,7 @@ export const SCROLL_HALF_DEPTH = 14;
 export const REFERENCE_AZIMUTH = THREE.MathUtils.degToRad(-50);
 export const SCROLL_STOPS = [
   { id: "crossroads", s: -37.6, depth: 5.42, en: "Western crossroads", zh: "西街十字路口" },
-  { id: "bridge", s: 13.7, depth: 0, en: "Bridge approach", zh: "虹桥市集" },
+  { id: "bridge", s: 7.9, depth: 1.2, yaw: 41, en: "Bridge approach", zh: "虹桥市集" },
   { id: "bank", s: -4, depth: -10, en: "Far-bank shops", zh: "对岸屋舍" },
   { id: "bend", s: -23, depth: -3, en: "River bend", zh: "河湾舟楫" },
 ] as const;

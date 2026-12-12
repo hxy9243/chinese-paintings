@@ -19,12 +19,15 @@ export function activityClock(person: number, time: number, seed = 0) {
     moving: local > pause,
   };
 }
+const smoothTurn = (x: number) => {
+  const v = Math.min(1, Math.max(0, x));
+  return v * v * (3 - 2 * v);
+};
 export function wander(person: number, time: number, radius: number, seed = 0) {
   const id = person + seed * 101,
-    clock = time + randomUnit(id, 3) * 16,
-    cycle = Math.floor(clock / 16),
-    local = clock - cycle * 16;
-  const pause = 3 + randomUnit(id, cycle + 9) * 4;
+    clock = time + randomUnit(id, 3) * 8,
+    cycle = Math.floor(clock / 8),
+    local = clock - cycle * 8;
   const target = (step: number) => {
     const a = randomUnit(id, step * 2 + 31) * Math.PI * 2,
       r = radius * (0.35 + 0.65 * randomUnit(id, step * 2 + 32));
@@ -32,16 +35,26 @@ export function wander(person: number, time: number, radius: number, seed = 0) {
   };
   const from = target(cycle),
     to = target(cycle + 1),
-    t = Math.max(0, (local - pause) / (16 - pause));
-  const blend = t * t * (3 - 2 * t),
     ds = to.s - from.s,
-    dd = to.d - from.d;
+    dd = to.d - from.d,
+    distance = Math.hypot(ds, dd),
+    duration = 0.46 + distance / 0.28,
+    start = 1.8 + randomUnit(id, cycle + 9) * 2.35,
+    t = Math.min(1, Math.max(0, (local - start) / duration)),
+    blend = t * t * (3 - 2 * t);
   return {
     s: from.s + ds * blend,
     d: from.d + dd * blend,
     angle: Math.atan2(dd, ds),
-    moving: local > pause,
-    stride: blend * Math.hypot(ds, dd) * 38,
+    moving: t > 0 && t < 1,
+    stride: blend * Math.max(1, Math.round(distance / 0.19)) * Math.PI,
+    pivot:
+      smoothTurn((local - start + 0.5) / 0.5) -
+      smoothTurn((local - start - duration) / 0.56),
+    browse:
+      smoothTurn((local - 0.12) / 0.8) *
+      (1 - smoothTurn((local - start + 0.86) / 0.7)),
+    stepWeight: Math.min(1, distance / 0.15) * Math.sin(Math.PI * t) ** 0.4,
   };
 }
 export function idleMotion(person: number, time: number, seed = 0) {

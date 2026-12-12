@@ -10,7 +10,7 @@ import type { DetailLevel } from "../../../packages/scene-kit/lod";
 export const FIGURE_HEIGHT = 0.68;
 const skin = paintMaterial(0xbfa17e),
   skinLight = paintMaterial(0xcab28c),
-  hair = paintMaterial(0x49443a),
+  hair = paintMaterial(0x302a26),
   cloth = paintMaterial(0xc6b992),
   blue = paintMaterial(0x485554),
   russet = paintMaterial(0x716053),
@@ -18,8 +18,16 @@ const skin = paintMaterial(0xbfa17e),
   shoe = paintMaterial(0x5b5548),
   bamboo = paintMaterial(0xa08a5c),
   basketMat = paintMaterial(0xb09b70);
-const seam = createDryInk(0.6);
-const skinTones = [0xbfa17e, 0xc8aa86, 0xb79773, 0xc5a580].map((c) =>
+// Dedicated dye uniforms keep sleeve and robe in the same family, without
+// dyeing a scroll, shirt or porcelain cup that reuses the linen material.
+const dyes = [0x485554, 0xc6b992, 0x716053, 0x65705c].map((c) => {
+  const m = paintMaterial(c);
+  m.userData.dyed = true;
+  return m;
+});
+const cupGlaze = paintMaterial(0xe7eed8);
+const seam = createDryInk(0.73);
+const skinTones = [0xd69f77, 0xc78d66, 0xe7b890, 0xdeac82].map((c) =>
   paintMaterial(c),
 );
 type P = [number, number, number];
@@ -103,6 +111,109 @@ function garment(
   geo.computeVertexNormals();
   return solid(p, geo, m);
 }
+// The shoulder cap is part of the sleeve. The last ring turns inside
+// the cuff so the sleeve reads as hollow when the palm faces the viewer.
+function sleeve(
+  p: THREE.Group,
+  from: P,
+  to: P,
+  r: number,
+  detail: DetailLevel,
+  m: THREE.Material,
+  lower: boolean,
+  work: boolean,
+) {
+  const a = new THREE.Vector3(...from),
+    axis = new THREE.Vector3(...to).sub(a);
+  const along = axis.clone().normalize();
+  const u = new THREE.Vector3(0, 0, 1).cross(along);
+  if (u.lengthSq() < 0.01) u.set(1, 0, 0);
+  u.normalize();
+  const v = along.clone().cross(u);
+  const segments = detail === 2 ? 16 : detail === 1 ? 8 : 5;
+  const cuff = work ? 0.67 : r > 0.037 ? 0.98 : 0.83;
+  const rings = lower
+    ? [
+        [-0.17, 0.48],
+        [0, 0.93],
+        [0.22, 1],
+        [0.47, 1.03],
+        [0.68, cuff + 0.09],
+        [0.77, cuff - 0.03],
+        [0.94, cuff],
+        [0.95, cuff * 0.85],
+        [0.75, 0.32],
+      ]
+    : [
+        [-0.21, 0.04],
+        [-0.16, 0.5],
+        [-0.08, 0.78],
+        [0.12, 0.99],
+        [0.38, 1.07],
+        [0.66, 0.96],
+        [0.82, 1],
+        [1.01, 0.94],
+        [1.18, 0.68],
+        [1.25, 0.03],
+      ];
+  const rows =
+    detail === 0
+      ? lower
+        ? [rings[1], rings[3], rings[6]]
+        : [rings[0], rings[3], rings[7], rings[9]]
+      : rings;
+  const points: number[] = [],
+    idx: number[] = [];
+  const drop = new THREE.Vector3(0, -1, 0).addScaledVector(along, along.y);
+  const at = (t: number, size: number, angle: number): P => {
+    const fold =
+      1 +
+      0.053 * Math.cos(5 * angle + t * 1.4) +
+      0.032 * Math.cos(3 * angle - t * 3);
+    const normal = u
+      .clone()
+      .multiplyScalar(Math.cos(angle))
+      .addScaledVector(v, Math.sin(angle));
+    const sag =
+      Math.max(0, normal.dot(drop)) * (work ? 0.19 : r > 0.037 ? 0.78 : 0.39);
+    return a
+      .clone()
+      .addScaledVector(axis, t)
+      .addScaledVector(normal, r * size * fold)
+      .addScaledVector(drop, sag * r * size)
+      .toArray() as P;
+  };
+  rows.forEach(([t, size], j) => {
+    for (let i = 0; i < segments; i++) {
+      points.push(...at(t, size, (i * 2 * Math.PI) / segments));
+      if (!j) continue;
+      const k = (j - 1) * segments + i,
+        b = (j - 1) * segments + ((i + 1) % segments);
+      idx.push(k, b, k + segments, b, b + segments, k + segments);
+    }
+  });
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  geom.setIndex(idx);
+  geom.computeVertexNormals();
+  solid(p, geom, m).name = lower ? "turned-cuff" : "draped-shoulder";
+  if (detail === 2) {
+    if (lower)
+      line(
+        p,
+        Array.from({ length: segments + 1 }, (_, i) =>
+          at(0.91, cuff + 0.02, (i * 2 * Math.PI) / segments),
+        ),
+      );
+    for (const angle of [0.3, 2, 3.4, 5.1]) {
+      line(p, [
+        at(...(rows[2] as [number, number]), angle),
+        at(...(rows[3] as [number, number]), angle + 0.17),
+        at(...(rows[4] as [number, number]), angle + 0.26),
+      ]);
+    }
+  }
+}
 export function buildFigure(
   parent: THREE.Object3D,
   variant: number,
@@ -117,7 +228,7 @@ export function buildFigure(
   g.scale.set(profile.width, profile.height, profile.width);
   parent.add(g);
   const skin = skinTones[variant % skinTones.length];
-  const robe = [blue, cloth, russet, sage][variant % 4];
+  const robe = dyes[variant % dyes.length];
   const woman = profile.name === "woman";
   const roundCollar =
     profile.name === "scholar" || profile.name === "attendant";
@@ -126,155 +237,146 @@ export function buildFigure(
     ),
     porter = profile.load === "baskets",
     elder = profile.name === "elder";
-  const forward = porter ? 0.026 : elder ? 0.04 : 0;
+  const forward = porter
+    ? 0.026
+    : elder
+      ? 0.039
+      : profile.load === "bundle"
+        ? 0.017
+        : 0;
+  const child = profile.name === "child",
+    worker =
+      porter || profile.name === "boatman" || profile.name === "craftsman";
+  const hem = long
+    ? woman
+      ? 0.064
+      : 0.078
+    : child
+      ? 0.198
+      : worker
+        ? 0.222
+        : 0.165;
+  const skirt = long ? 0.101 : worker ? 0.082 : 0.092;
   const allRings = [
-    [long ? 0.092 : 0.24, long ? 0.091 : 0.075, 0.049, 0],
-    [0.265, 0.077, 0.052, 0],
-    [0.32, 0.059, 0.045, 0.004],
-    [0.365, 0.061, 0.046, 0.004],
-    [0.425, 0.077, 0.051, forward * 0.5],
-    [0.475, 0.081, 0.048, forward],
-    [0.508, 0.047, 0.037, forward],
+    [hem, skirt, long ? 0.088 : 0.071, 0.005],
+    [hem + 0.012, skirt * 0.99, long ? 0.085 : 0.069, 0.004],
+    [0.26, 0.08, 0.062, 0],
+    [0.306, 0.073, 0.056, 0.002],
+    [0.34, 0.065, 0.049, 0.004],
+    [0.356, 0.066, 0.051, 0.004],
+    [0.377, 0.078, 0.058, forward * 0.18],
+    [0.416, 0.08, 0.059, forward * 0.45],
+    [0.47, 0.084, 0.054, forward * 0.86],
+    [0.492, 0.076, 0.047, forward],
+    [0.508, 0.052, 0.038, forward],
     [0.525, 0.025, 0.025, forward],
   ];
-  garment(
+  const coatBody = garment(
     g,
     detail === 0
-      ? [allRings[0], allRings[3], allRings[5], allRings[7]]
+      ? [allRings[0], allRings[4], allRings[8], allRings[11]]
       : allRings,
     n,
     woman ? cloth : robe,
-    detail === 2 ? 0.045 : 0.018,
+    detail === 2 ? 0.065 : 0.024,
   );
-  if (long && detail > 0) {
-    for (let i = 0; i < (detail === 2 ? 9 : 4); i++) {
-      const a = (i / (detail === 2 ? 9 : 4)) * Math.PI * 2;
-      line(g, [
-        [Math.cos(a) * 0.058, 0.33, Math.sin(a) * 0.046],
-        [Math.cos(a) * 0.065, 0.23, Math.sin(a) * 0.05],
-        [Math.cos(a) * 0.087, 0.1, Math.sin(a) * 0.054],
-      ]);
-    }
-  }
   if (detail > 0) {
-    // Right-closing work jackets, round-neck robes and open-front women's coats.
+    // Trace the overlap on the chest, including the forward lean under a pole.
     if (!woman && !roundCollar) {
+      for (const side of [-1, 1]) {
+        const edge: P[] = [
+          [side * 0.021, 0.521, forward + 0.019],
+          [side * 0.033, 0.499, forward + 0.039],
+          [side * 0.024, 0.475, forward * 0.9 + 0.054],
+          [0, 0.444, forward * 0.67 + 0.06],
+        ];
+        if (side === 1)
+          edge.push(
+            [-0.036, 0.405, forward * 0.38 + 0.053],
+            [-0.056, 0.361, forward * 0.08 + 0.036],
+          );
+        stroke(g, edge, side === 1 ? 0.006 : 0.0045, cloth);
+        line(
+          g,
+          edge.map(([x, y, z]) => [x + 0.004, y, z + 0.004] as P),
+        );
+      }
+    } else if (roundCollar) {
       stroke(
         g,
         [
-          [-0.026, 0.518, 0.026],
-          [-0.04, 0.485, 0.049],
-          [0.025, 0.411, 0.055],
+          [-0.026, 0.516, 0.021],
+          [-0.025, 0.5, 0.043],
+          [0, 0.492, 0.05],
+          [0.025, 0.5, 0.043],
+          [0.026, 0.516, 0.021],
         ],
-        0.008,
+        0.004,
         cloth,
-      );
-      stroke(
-        g,
-        [
-          [0.027, 0.516, 0.025],
-          [0.039, 0.485, 0.048],
-          [0.017, 0.457, 0.058],
-        ],
-        0.006,
-        cloth,
-      );
-    }
-    if (roundCollar) {
-      stroke(
-        g,
-        Array.from({ length: 17 }, (_, i) => {
-          const a = (i / 16) * Math.PI * 2;
-          return [
-            Math.cos(a) * 0.027,
-            0.515,
-            forward + Math.sin(a) * 0.027,
-          ] as P;
-        }),
-        0.0045,
-        cloth,
-        16,
       );
     }
     garment(
       g,
       [
-        [0.337, 0.062, 0.047, 0.004],
-        [0.354, 0.062, 0.047, 0.004],
+        [0.333, 0.071, 0.055, 0.004],
+        [0.342, 0.07, 0.054, 0.004],
+        [0.357, 0.071, 0.055, 0.004],
       ],
       n,
       shoe,
-      0,
+      0.012,
     );
-    block(g, [0.018, 0.021, 0.009], [0.018, 0.346, 0.055], bamboo);
     stroke(
       g,
       [
-        [0.034, 0.346, 0.055],
-        [0.043, 0.31, 0.058],
-        [0.032, 0.286, 0.06],
+        [0.022, 0.35, 0.058],
+        [0.036, 0.319, 0.06],
+        [0.023, 0.279, 0.067],
       ],
       0.004,
       cloth,
     );
     if (detail === 2) {
-      if (!woman && !roundCollar) {
-        line(g, [
-          [-0.019, 0.518, forward + 0.035],
-          [-0.038, 0.484, forward + 0.055],
-          [0.025, 0.416, forward * 0.5 + 0.061],
-        ]);
-        line(g, [
-          [0.023, 0.517, forward + 0.034],
-          [0.037, 0.485, forward + 0.053],
-          [0.017, 0.457, forward * 0.7 + 0.062],
-        ]);
-      }
-      line(g, [
-        [-0.055, 0.47, forward + 0.047],
-        [-0.035, 0.43, forward * 0.5 + 0.06],
-        [-0.024, 0.368, 0.058],
-      ]);
-      // Pen strokes follow compressed folds, seams and the hem, not the mesh grid.
-      for (let j = 0; j < 7; j++) {
-        const x = (j - 3) * 0.019,
-          hem = long ? 0.105 : 0.245;
-        line(g, [
-          [x * 0.82, 0.331, 0.053],
-          [x, 0.29, 0.057],
-          [x * 1.13, hem, 0.057 - Math.abs(x) * 0.1],
-        ]);
-      }
       for (const side of [-1, 1]) {
         line(g, [
-          [side * 0.06, 0.419, forward * 0.5 + 0.043],
-          [side * 0.047, 0.397, 0.058],
-          [side * 0.052, 0.374, 0.05],
+          [side * 0.062, 0.452, forward * 0.72 + 0.04],
+          [side * 0.046, 0.403, forward * 0.4 + 0.051],
+          [side * 0.024, 0.382, forward * 0.2 + 0.06],
         ]);
         line(g, [
-          [side * 0.067, 0.306, 0.039],
-          [side * 0.07, 0.282, 0.045],
-          [side * 0.076, long ? 0.14 : 0.247, 0.039],
+          [side * 0.067, 0.393, 0.039],
+          [side * 0.055, 0.372, 0.041],
+          [side * 0.032, 0.358, 0.054],
         ]);
       }
-      line(g, [
-        [-0.074, long ? 0.105 : 0.246, 0.034],
-        [0, long ? 0.098 : 0.24, 0.061],
-        [0.074, long ? 0.105 : 0.246, 0.034],
-      ]);
-      line(g, [
-        [0.064, 0.454, 0.034],
-        [0.045, 0.412, 0.05],
-        [0.05, 0.371, 0.043],
-      ]);
+      // Follow actual vertices so fine ink stays tucked into the drapery
+      // at every angle. Break the strokes at the hip and vary their lengths.
+      const pos = coatBody.geometry.getAttribute("position");
+      const trace = (j: number, i: number): P => {
+        const ix = j * n + ((i + n) % n);
+        return [pos.getX(ix) * 1.012, pos.getY(ix), pos.getZ(ix) * 1.012];
+      };
+      line(
+        g,
+        Array.from({ length: n + 1 }, (_, i) => trace(1, i)),
+      );
+      for (const i of [1, 4, 7, 11, 14, 19, 23, 26, 29]) {
+        line(g, [trace(4, i), trace(3, i), trace(2, i + (i % 2))]);
+        if (i % 3 !== 1) line(g, [trace(2, i + (i % 2)), trace(1, i + 1)]);
+      }
+      for (const i of [0, 2, 5, 10, 14, 18, 22, 25, 29]) {
+        line(g, [trace(5, i), trace(6, i + 1), trace(7, i + 2)]);
+      }
     }
   }
   if (woman && detail > 0) {
     const rings = [
-      [0.17, 0.104, 0.066],
-      [0.32, 0.077, 0.062],
+      [0.131, 0.111, 0.077],
+      [0.26, 0.089, 0.072],
+      [0.34, 0.078, 0.062],
       [0.43, 0.094, 0.068],
-      [0.49, 0.093, 0.064],
+      [0.478, 0.094, 0.062],
+      [0.501, 0.069, 0.05],
       [0.519, 0.041, 0.042],
     ];
     const vertices: number[] = [],
@@ -326,21 +428,16 @@ export function buildFigure(
         ]);
       }
   }
-  solid(
-    g,
-    new THREE.CylinderGeometry(
-      detail === 2 ? 0.014 : 0.019,
-      detail === 2 ? 0.016 : 0.022,
-      0.042,
-      n,
-    ),
-    skin,
-    [0, 0.533, forward],
-  );
+  solid(g, new THREE.CylinderGeometry(0.021, 0.024, 0.042, n), skin, [
+    0,
+    0.533,
+    forward,
+  ]);
   batch(g);
   const head = new THREE.Group();
   head.name = "head";
-  head.position.set(0, 0.588, forward);
+  head.position.set(0, 0.576, forward + 0.005);
+  head.scale.setScalar(child ? 1.24 : woman ? 1.04 : 1.02);
   g.add(head);
   if (detail === 2) {
     buildCloseFace(head, variant, { skin, skinLight, hair, cloth });
@@ -360,6 +457,11 @@ export function buildFigure(
       oval(head, [0, -0.006, 0.031], [0.005, 0.011, 0.008], skinLight, n);
     }
   }
+  if (detail === 1) {
+    for (const side of [-1, 1]) {
+      oval(head, [side * 0.014, 0.003, 0.027], [0.009, 0.0017, 0.002], hair, 5);
+    }
+  }
   if (profile.hat === "straw") {
     solid(
       head,
@@ -372,10 +474,10 @@ export function buildFigure(
         head,
         [
           [-0.033, 0.03, 0.002],
-          [0, -0.045, 0.039],
+          [0, -0.047, 0.021],
           [0.033, 0.03, 0.002],
         ],
-        0.0018,
+        0.0011,
         shoe,
       );
       for (let i = 0; i < (detail === 2 ? 20 : 8); i++) {
@@ -390,9 +492,12 @@ export function buildFigure(
     garment(
       head,
       [
-        [0.03, 0.036, 0.031],
-        [0.052, 0.04, 0.032],
-        [0.091, 0.033, 0.025],
+        [0.016, 0.038, 0.037, -0.003],
+        [0.029, 0.041, 0.038, -0.004],
+        [0.05, 0.04, 0.035, -0.008],
+        [0.063, 0.034, 0.029, -0.014],
+        [0.068, 0.023, 0.022, -0.018],
+        [0.07, 0, 0, -0.021],
       ],
       n,
       hair,
@@ -411,8 +516,18 @@ export function buildFigure(
         hair,
       );
   } else if (profile.hat === "bun") {
-    oval(head, [0, 0.058, -0.008], [0.018, 0.023, 0.019], hair, n);
-    if (detail > 0)
+    oval(head, [0, 0.036, -0.01], [0.038, 0.025, 0.04], hair, n);
+    if (child)
+      for (const side of [-1, 1])
+        oval(
+          head,
+          [side * 0.029, 0.049, -0.012],
+          [0.014, 0.013, 0.015],
+          hair,
+          n,
+        );
+    else oval(head, [0, 0.059, -0.021], [0.025, 0.023, 0.023], hair, n);
+    if (detail > 0 && !child)
       stroke(
         head,
         [
@@ -426,14 +541,44 @@ export function buildFigure(
     garment(
       head,
       [
-        [0.02, 0.037, 0.032],
-        [0.035, 0.04, 0.034],
-        [0.05, 0.03, 0.028],
+        [0.017, 0.039, 0.038, -0.003],
+        [0.027, 0.041, 0.04, -0.005],
+        [0.036, 0.041, 0.039, -0.006],
+        [0.041, 0.037, 0.037, -0.008],
+        [0.052, 0.032, 0.032, -0.011],
+        [0.058, 0.021, 0.026, -0.014],
+        [0.063, 0.012, 0.014, -0.016],
+        [0.065, 0, 0, -0.015],
       ],
       n,
       cloth,
       0.025,
     );
+    if (detail === 2) {
+      line(head, [
+        [-0.035, 0.026, 0.016],
+        [-0.019, 0.029, 0.032],
+        [0, 0.034, 0.035],
+        [0.021, 0.036, 0.028],
+        [0.034, 0.04, 0.013],
+      ]);
+      line(head, [
+        [-0.022, 0.046, 0.022],
+        [0.002, 0.051, 0.023],
+        [0.023, 0.056, 0.007],
+      ]);
+      oval(head, [0.017, 0.024, -0.044], [0.014, 0.012, 0.013], cloth, 12);
+      stroke(
+        head,
+        [
+          [0.013, 0.026, -0.044],
+          [0.019, 0.005, -0.049],
+          [0.007, -0.017, -0.041],
+        ],
+        0.006,
+        cloth,
+      );
+    }
     if (detail > 0)
       stroke(
         head,
@@ -449,14 +594,31 @@ export function buildFigure(
     garment(
       head,
       [
-        [0.024, 0.037, 0.032],
-        [0.044, 0.038, 0.033],
-        [0.059, 0.024, 0.023],
+        [0.018, 0.038, 0.037, -0.003],
+        [0.026, 0.04, 0.038, -0.006],
+        [0.044, 0.039, 0.037, -0.008],
+        [0.057, 0.03, 0.03, -0.01],
+        [0.062, 0.017, 0.018, -0.013],
+        [0.064, 0, 0, -0.014],
       ],
       n,
       hair,
       0.01,
     );
+    if (detail === 2) {
+      oval(head, [0, 0.031, -0.044], [0.015, 0.011, 0.009], hair, 12);
+      for (const k of [-1, 1])
+        stroke(
+          head,
+          [
+            [0, 0.032, -0.044],
+            [k * 0.014, 0.017, -0.046],
+            [k * 0.02, -0.009, -0.041],
+          ],
+          0.004,
+          hair,
+        );
+    }
     if (detail === 2)
       line(head, [
         [-0.036, 0.034, 0.008],
@@ -473,36 +635,36 @@ export function buildFigure(
     const holding = ["ledger", "scroll", "cup"].includes(profile.load),
       bend = holding ? 0.09 : porter ? 0.035 : 0.015;
     const grip = porter && side > 0;
+    const staff = profile.load === "staff" && side > 0;
+    const handle = profile.load === "basket" && side > 0;
     const elbow: P = grip
         ? [0.043, -0.06, 0.013]
         : [side * 0.027, -0.086, 0.014],
-      wrist: P = grip
-        ? [0.106, -0.005, -0.034]
-        : [
-            side * (holding ? 0.018 : 0.04),
-            holding ? -0.09 : -0.159,
-            0.035 + bend,
-          ];
-    stroke(
-      arm,
-      [[0, 0, 0], [side * 0.018, -0.042, 0.005], elbow],
-      detail === 0 ? 0.023 : 0.028,
-      robe,
-      detail === 2 ? 6 : 3,
-    );
-    if (detail > 0) {
-      oval(arm, elbow, [0.029, 0.033, 0.029], robe, n);
-      if (detail === 2)
-        line(arm, [
-          [side * 0.017, -0.034, 0.031],
-          [elbow[0] + 0.008, elbow[1] - 0.012, elbow[2] + 0.026],
-        ]);
-    }
-    arm.rotation.z = porter
-      ? side > 0
+      wrist: P = staff
+        ? [0.065, -0.064, 0.063 - forward]
+        : handle
+          ? [0.054, -0.11, 0.031]
+          : grip
+            ? [0.106, -0.005, -0.034]
+            : [
+                side *
+                  (holding ? (profile.load === "cup" ? 0.018 : -0.014) : 0.04),
+                holding ? -0.09 : -0.159,
+                0.035 + bend,
+              ];
+    // Elliptic cross sections follow the limb. Extra cloth hangs on the
+    // underside of a bent arm, particularly on formal, wide-sleeved robes.
+    const generous = long && !elder;
+    const breadth = generous ? 0.039 : worker ? 0.029 : 0.034;
+    sleeve(arm, [0, 0, 0], elbow, breadth, detail, robe, false, worker);
+    arm.rotation.z =
+      staff || handle
         ? 0
-        : 0.16
-      : side * (profile.name === "boatman" ? -0.16 : 0.035);
+        : porter
+          ? side > 0
+            ? 0
+            : 0.16
+          : side * (profile.name === "boatman" ? -0.16 : 0.035);
     batch(arm);
     const forearm = new THREE.Group();
     forearm.name = side < 0 ? "left-forearm" : "right-forearm";
@@ -512,27 +674,13 @@ export function buildFigure(
     const lower = new THREE.Group();
     lower.position.set(-elbow[0], -elbow[1], -elbow[2]);
     forearm.add(lower);
-    stroke(
-      lower,
-      [
-        elbow,
-        [
-          (elbow[0] + wrist[0]) * 0.5,
-          (elbow[1] + wrist[1]) * 0.5,
-          (elbow[2] + wrist[2]) * 0.5,
-        ],
-        wrist,
-      ],
-      detail === 0 ? 0.022 : 0.027,
-      robe,
-      detail === 2 ? 7 : 3,
-    );
+    sleeve(lower, elbow, wrist, breadth, detail, robe, true, worker);
     if (detail > 0) {
       const end: P = grip
         ? [wrist[0], wrist[1] + 0.013, wrist[2]]
         : [wrist[0], wrist[1] - 0.022, wrist[2] + 0.008];
       stroke(lower, [wrist, end], 0.01, skin, 3);
-      oval(lower, end, [0.011, 0.017, 0.007], skin, n);
+      oval(lower, end, [0.011, 0.017, 0.009], skin, n);
       if (detail === 2) {
         for (let j = 0; j < 4; j++)
           stroke(
@@ -555,15 +703,6 @@ export function buildFigure(
           skin,
           3,
         );
-        line(lower, [
-          [elbow[0] + 0.008, elbow[1] - 0.012, elbow[2] + 0.026],
-          [wrist[0] + 0.015, wrist[1] + 0.02, wrist[2] + 0.023],
-        ]);
-        line(lower, [
-          [wrist[0] - 0.024, wrist[1] + 0.009, wrist[2]],
-          [wrist[0], wrist[1] + 0.015, wrist[2] + 0.027],
-          [wrist[0] + 0.024, wrist[1] + 0.009, wrist[2]],
-        ]);
       }
     }
     batch(forearm);
@@ -572,8 +711,8 @@ export function buildFigure(
       cup.name = "held-cup";
       cup.position.set(
         wrist[0] - elbow[0],
-        wrist[1] - 0.022 - elbow[1] + 0.013,
-        wrist[2] + 0.008 - elbow[2] + 0.016,
+        wrist[1] - 0.022 - elbow[1] + 0.008,
+        wrist[2] + 0.008 - elbow[2] + 0.012,
       );
       forearm.add(cup);
       solid(
@@ -588,7 +727,7 @@ export function buildFigure(
           ].map((v) => new THREE.Vector2(...v)),
           n,
         ),
-        cloth,
+        cupGlaze,
       );
       line(
         cup,
@@ -608,57 +747,104 @@ export function buildFigure(
     leg.name = side < 0 ? "left-leg" : "right-leg";
     leg.position.set(side * 0.039, 0.265, 0);
     g.add(leg);
-    if (detail === 0)
-      stroke(
-        leg,
-        [
-          [0, 0, 0],
-          [0, -0.239, 0.012],
-        ],
-        0.019,
-        shoe,
-        2,
-      );
-    else {
-      stroke(
-        leg,
-        [
-          [0, 0, 0],
-          [side * 0.005, -0.103, 0.008],
-          [side * 0.003, -0.207, 0.003],
-        ],
-        0.024,
-        long ? robe : cloth,
-        detail === 2 ? 10 : 4,
-      );
+    const shin = new THREE.Group();
+    shin.name = side < 0 ? "left-shin" : "right-shin";
+    shin.position.set(side * 0.004, -0.116, 0.006);
+    const lowerLeg = new THREE.Group();
+    lowerLeg.position.copy(shin.position).multiplyScalar(-1);
+    shin.add(lowerLeg);
+    const knee: P = [side * 0.004, -0.116, 0.006];
+    const legMat = long ? robe : cloth;
+    if (!long)
       garment(
         leg,
         [
-          [-0.178, 0.023, 0.025, 0.002],
-          [-0.204, 0.019, 0.023, 0.003],
-          [-0.229, 0.017, 0.02, 0.006],
+          [-0.136, 0.027, 0.028, 0.006],
+          [-0.111, 0.032, 0.035, 0.006],
+          [-0.073, 0.036, 0.039, 0.004],
+          [-0.021, 0.034, 0.04, 0],
+          [0, 0.032, 0.033, 0],
         ],
-        n,
-        shoe,
-        0.04,
+        detail === 2 ? 16 : n,
+        legMat,
+        0.058,
       );
-      oval(leg, [0, -0.241, 0.025], [0.022, 0.018, 0.043], shoe, n);
+    batch(leg);
+    leg.add(shin);
+    if (detail === 0)
+      stroke(
+        lowerLeg,
+        [knee, [0, -0.239, 0.012], [0, -0.246, 0.053]],
+        0.019,
+        shoe,
+        4,
+      );
+    else {
+      const sections = detail === 2 ? 16 : n;
+      if (!long)
+        garment(
+          lowerLeg,
+          [
+            [-0.185, 0.023, 0.026, 0.003],
+            [-0.177, 0.032, 0.033, 0.004],
+            [-0.168, 0.029, 0.031, 0.005],
+            [-0.156, 0.033, 0.034, 0.006],
+            [-0.136, 0.029, 0.03, 0.006],
+            [-0.113, 0.032, 0.035, 0.006],
+            [-0.104, 0.025, 0.029, 0.006],
+          ],
+          sections,
+          legMat,
+          0.065,
+        );
+      garment(
+        lowerLeg,
+        [
+          [-0.247, 0.016, 0.018, 0.004],
+          [-0.22, 0.016, 0.02, 0.005],
+          [-0.201, 0.019, 0.022, 0.004],
+          [-0.176, 0.022, 0.025, 0.004],
+          [-0.146, 0.022, 0.025, 0.004],
+        ],
+        sections,
+        shoe,
+        0.025,
+      );
+      garment(
+        lowerLeg,
+        [
+          [-0.264, 0.02, 0.045, 0.021],
+          [-0.259, 0.021, 0.046, 0.022],
+          [-0.249, 0.02, 0.045, 0.022],
+          [-0.242, 0.019, 0.037, 0.015],
+          [-0.235, 0.016, 0.021, 0.005],
+        ],
+        sections,
+        shoe,
+        0.016,
+      );
       if (detail === 2) {
-        line(leg, [
+        line(lowerLeg, [
           [-0.019, -0.249, 0.005],
           [0, -0.252, 0.063],
           [0.018, -0.249, 0.015],
         ]);
-        line(leg, [
-          [0.016, -0.106, 0.02],
-          [0.013, -0.145, 0.025],
-          [0.014, -0.177, 0.019],
-        ]);
+        if (!long)
+          line(lowerLeg, [
+            [0.016, -0.106, 0.02],
+            [0.013, -0.145, 0.025],
+            [0.014, -0.177, 0.019],
+          ]);
       }
     }
-    batch(leg);
+    batch(shin);
   }
-  if (detail > 0 || profile.load === "baskets" || profile.load === "bundle" || profile.load === "staff") {
+  if (
+    detail > 0 ||
+    profile.load === "baskets" ||
+    profile.load === "bundle" ||
+    profile.load === "staff"
+  ) {
     const gear = new THREE.Group();
     g.add(gear);
     const basket = (x: number, y: number, z: number, r = 0.05, h = 0.085) => {
@@ -719,12 +905,33 @@ export function buildFigure(
             3,
           );
         if (profile.name === "water-carrier") {
-          solid(gear, new THREE.CylinderGeometry(.065,.048,.12,n), bamboo, [side*.235,.18,0]);
-          for(const y of [.135,.22])solid(gear,new THREE.TorusGeometry(.058,.003,3,n),shoe,[side*.235,y,0]).rotation.x=Math.PI/2;
+          solid(
+            gear,
+            new THREE.CylinderGeometry(0.065, 0.048, 0.12, n),
+            bamboo,
+            [side * 0.235, 0.18, 0],
+          );
+          for (const y of [0.135, 0.22])
+            solid(gear, new THREE.TorusGeometry(0.058, 0.003, 3, n), shoe, [
+              side * 0.235,
+              y,
+              0,
+            ]).rotation.x = Math.PI / 2;
         } else {
           basket(side * 0.235, 0.18, 0, 0.073, 0.105);
-          if(profile.name === "produce-porter")for(let j=0;j<4;j++)
-            oval(gear,[side*.235+(j%2-.5)*.047,.237,Math.floor(j/2)*.044-.022],[.028,.024,.027],sage,n);
+          if (profile.name === "produce-porter")
+            for (let j = 0; j < 4; j++)
+              oval(
+                gear,
+                [
+                  side * 0.235 + ((j % 2) - 0.5) * 0.047,
+                  0.237,
+                  Math.floor(j / 2) * 0.044 - 0.022,
+                ],
+                [0.028, 0.024, 0.027],
+                sage,
+                n,
+              );
         }
       }
     } else if (profile.load === "basket") {
@@ -733,7 +940,7 @@ export function buildFigure(
         gear,
         [
           [0.09, 0.29, 0.038],
-          [0.134, 0.351, 0.038],
+          [0.126, 0.347, 0.038],
           [0.178, 0.29, 0.038],
         ],
         0.003,
@@ -768,8 +975,8 @@ export function buildFigure(
         gear,
         [
           [0.14, 0.005, 0.07],
-          [0.14, 0.43, 0.07],
-          [0.128, 0.47, 0.07],
+          [0.14, 0.408, 0.07],
+          [0.128, 0.431, 0.07],
         ],
         0.005,
         bamboo,
@@ -804,6 +1011,21 @@ export function buildFigure(
       block(gear, [0.044, 0.013, 0.018], [0.13, 0.405, 0.01], shoe);
     }
     batch(gear);
+    if (profile.load === "staff" || profile.load === "basket") {
+      // The prop follows the wrist through a turn, even in the preview mesh.
+      const arm = g.getObjectByName("right-arm")!;
+      const joint = arm.getObjectByName("right-forearm")!;
+      gear.position.copy(arm.position).add(joint.position).negate();
+      joint.add(gear);
+    }
+    if (profile.load === "baskets") {
+      const suspension = new THREE.Group();
+      suspension.name = "load-pivot";
+      suspension.position.y = 0.49;
+      suspension.add(gear);
+      gear.position.y = -0.49;
+      g.add(suspension);
+    }
   }
   // Hip pivot lets the upper body bend without tilting or sliding planted feet.
   const upperParts = [...g.children].filter(

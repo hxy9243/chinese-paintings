@@ -3,10 +3,10 @@ import { FIGURE_TYPES } from "./figureTypes";
 import { paintMaterial } from "./paintMaterial";
 
 type P = [number, number, number];
-const eyeWhite = paintMaterial(0xb9b39f),
-  iris = paintMaterial(0x51483b),
-  lip = paintMaterial(0xa0806d),
-  crease = paintMaterial(0x756252);
+const eyeWhite = paintMaterial(0xe7c6a2),
+  iris = paintMaterial(0x261e19),
+  lip = paintMaterial(0x944d3e),
+  crease = paintMaterial(0x493328);
 const widths = [
   1, 1.04, 0.94, 1.06, 0.97, 1.08, 0.94, 0.96, 1.03, 1.01, 0.95, 1.05,
 ];
@@ -35,14 +35,18 @@ export function faceProfile(variant: number) {
   };
 }
 const rings = [
-  [-0.049, 0.009, 0.011],
-  [-0.042, 0.019, 0.019],
-  [-0.029, 0.026, 0.024],
-  [-0.013, 0.032, 0.028],
-  [0.006, 0.035, 0.03],
-  [0.026, 0.034, 0.029],
-  [0.043, 0.026, 0.024],
-  [0.053, 0.006, 0.008],
+  [-0.049, 0.005, 0.007],
+  [-0.047, 0.013, 0.016],
+  [-0.042, 0.019, 0.022],
+  [-0.034, 0.025, 0.027],
+  [-0.023, 0.03, 0.031],
+  [-0.01, 0.034, 0.033],
+  [0.004, 0.035, 0.034],
+  [0.019, 0.035, 0.034],
+  [0.032, 0.032, 0.032],
+  [0.044, 0.025, 0.025],
+  [0.051, 0.014, 0.015],
+  [0.053, 0.002, 0.002],
 ];
 function radii(y: number, variant: number) {
   const p = faceProfile(variant);
@@ -84,14 +88,16 @@ export function faceDepth(x: number, y: number, variant: number) {
     (gauss(x, y, -0.018, -0.005, 0.012, 0.016) +
       gauss(x, y, 0.018, -0.005, 0.012, 0.016));
   z -=
-    0.0027 *
-    (gauss(x, y, -0.014, 0.012, 0.009, 0.006) +
-      gauss(x, y, 0.014, 0.012, 0.009, 0.006));
+    0.0016 *
+    (gauss(x, y, -0.014, 0.002, 0.009, 0.006) +
+      gauss(x, y, 0.014, 0.002, 0.009, 0.006));
   z +=
     p.nose *
-    (0.005 * gauss(x, y, 0, 0.008, 0.0045, 0.018) +
-      0.009 * gauss(x, y, 0, -0.009, 0.006, 0.0055));
-  z += 0.002 * gauss(x, y, 0, -0.027, 0.014, 0.009);
+    (0.005 * gauss(x, y, 0, 0.002, 0.005, 0.018) +
+      0.008 * gauss(x, y, 0, -0.011, 0.006, 0.0065));
+  z +=
+    0.0035 * gauss(x, y, 0, -0.027, 0.018, 0.015) +
+    0.006 * gauss(x, y, 0, -0.048, 0.024, 0.014);
   return base + (z - base) * front ** 3;
 }
 export function buildCloseFace(
@@ -188,14 +194,24 @@ export function buildCloseFace(
     "vec3 result=mix(localPigment*shade,painted,painting);",
     `
     vec3 result=mix(localPigment*shade,painted,painting);
-    result*=.72+.28*max(0.,dot(normalize(facing),normalize(vec3(-.65,.6,1.))));`,
+    result=mix(result,localPigment,.5)*(.82+.18*max(0.,facing.y));`,
   );
   mesh(geometry, faceSkin).name = "sculpted-head";
-  oval([0, 0.029, -0.015], [0.034, 0.027, 0.028], materials.hair).name =
+  oval([0, 0.022, -0.019], [0.036, 0.034, 0.026], materials.hair).name =
     "hairline";
+  oval([0, 0.005, -0.026], [0.031, 0.031, 0.017], materials.hair);
   for (const side of [-1, 1]) {
     const x = side * 0.014,
-      y = 0.012;
+      y = variant === 8 ? -0.003 : 0.001;
+    stroke(
+      [
+        [side * 0.026, 0.026, 0.02],
+        [side * 0.033, 0.011, 0.011],
+        [side * 0.033, -0.003, 0.006],
+      ],
+      0.003,
+      materials.hair,
+    );
     // Narrow almond-shaped eye openings follow the recessed socket, not floating spheres.
     const eyeVertices: number[] = [...onSkin(x, y, 0.001)],
       eyeIndices: number[] = [];
@@ -203,7 +219,7 @@ export function buildCloseFace(
     for (let i = 0; i <= 32; i++) {
       const a = (i / 32) * Math.PI * 2,
         dx = Math.cos(a) * 0.0072,
-        dy = Math.sin(a) * 0.00165;
+        dy = Math.sin(a) * 0.0018;
       const point = onSkin(x + dx, y + dy + side * dx * 0.06, 0.001);
       rim.push(point);
       eyeVertices.push(...point);
@@ -217,17 +233,17 @@ export function buildCloseFace(
     eye.setIndex(eyeIndices);
     eye.computeVertexNormals();
     mesh(eye, eyeWhite).name = "almond-eye";
-    oval(onSkin(x, y, 0.0017), [0.00135, 0.00155, 0.00055], iris).name = "iris";
-    stroke(rim.slice(0, 17), 0.00065, crease).name = "upper-eyelid";
+    oval(onSkin(x, y, 0.0017), [0.00185, 0.0018, 0.00085], iris).name = "iris";
+    stroke(rim.slice(0, 17), 0.00088, iris).name = "upper-eyelid";
     stroke(rim.slice(16), 0.0004, lip);
     stroke(
       [
-        onSkin(x - side * 0.008, 0.022),
-        onSkin(x, 0.025),
-        onSkin(x + side * 0.009, 0.022),
+        onSkin(x - side * 0.008, y + 0.008),
+        onSkin(x, y + 0.011),
+        onSkin(x + side * 0.01, y + 0.009),
       ],
-      0.00065,
-      materials.hair,
+      0.001,
+      iris,
     ).name = "eyebrow";
     const earX = side * 0.035 * faceProfile(variant).width;
     oval([earX, -0.004, -0.003], [0.006, 0.011, 0.005], materials.skin).name =
@@ -248,7 +264,7 @@ export function buildCloseFace(
     ).name = "nose-wing";
     stroke(
       [onSkin(side * 0.003, -0.013), onSkin(side * 0.006, -0.0135)],
-      0.00035,
+      0.00065,
       crease,
     ).name = "nostril";
     if (faceProfile(variant).age > 50) {
@@ -298,29 +314,31 @@ export function buildCloseFace(
       onSkin(0, -0.0281, 0.001),
       onSkin(0.008, -0.0278 + smile, 0.001),
     ],
-    0.00035,
+    0.00075,
     crease,
   );
   const role = FIGURE_TYPES[variant % FIGURE_TYPES.length].name;
   if (["elder", "scholar", "merchant"].includes(role)) {
     const beard = role === "elder" ? paintMaterial(0x9d9885) : materials.hair;
-    const mass = mesh(
-      new THREE.ConeGeometry(0.008, 0.024, 20),
-      beard,
-      [0, -0.045, 0.023],
-      [1, 1, 0.38],
-    );
-    mass.rotation.x = Math.PI;
+    const length =
+      role === "elder" ? 0.048 : role === "merchant" ? 0.015 : 0.026;
+    const mass = oval([0, -0.041, 0.025], [0.011, 0.009, 0.005], beard);
     mass.name = "beard-volume";
     for (let j = 0; j < 11; j++) {
-      const x = (j - 5) * 0.00135;
+      const x = (j - 5) * 0.0021;
       stroke(
         [
           onSkin(x, -0.033),
-          [x * 0.7, -0.043, 0.026],
-          [x * 0.2, -0.055 + Math.sin(j * 2.4) * 0.0015, 0.023],
+          [x * 0.95, -0.044, 0.028],
+          [
+            x * 0.54,
+            -0.039 -
+              length * (1 - (0.52 * Math.abs(x)) / 0.011) +
+              Math.sin(j * 2.4) * 0.003,
+            0.026 + length * 0.13,
+          ],
         ],
-        0.00025,
+        0.00075,
         beard,
       ).name = "beard-strand";
     }
@@ -329,9 +347,9 @@ export function buildCloseFace(
         [
           onSkin(side * 0.002, -0.02),
           onSkin(side * 0.005, -0.0205),
-          onSkin(side * 0.009, -0.022),
+          onSkin(side * 0.014, -0.024),
         ],
-        0.00055,
+        0.00105,
         beard,
       );
   }

@@ -192,7 +192,7 @@ export function marketParasol(
         vertices.push(...point(a, k / 4));
     for (let k = 0; k < 4; k++) {
       const n = k * 2;
-      ids.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+      ids.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));

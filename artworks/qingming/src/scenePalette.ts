@@ -16,7 +16,7 @@ export const paletteInk = {
 export const palettePaper = { value: new THREE.Vector3(0.78, 0.68, 0.46) };
 export const PALETTES = {
   silk: { paper: 0xeee5cb, road: 0xc2b28c },
-  "indigo-amber": { paper: 0xf5eee3, road: 0xcbc3a3 },
+  "indigo-amber": { paper: 0xf6ead1, road: 0xc6ab7e },
 };
 
 export const currentArtStyleUniforms = {
@@ -42,7 +42,7 @@ export function setScenePalette(value: ScenePalette) {
     paletteInk.value.setRGB(0.095, 0.077, 0.05);
     palettePaper.value.set(0.78, 0.68, 0.46);
   } else {
-    paletteInk.value.set(0x343c38);
+    paletteInk.value.set(0x282c2d);
     const c = new THREE.Color(0xf5eee3);
     palettePaper.value.set(c.r, c.g, c.b);
   }
@@ -64,12 +64,17 @@ export function setSceneArtStyle(styleId: ArtStyleId): ArtStyleSpec {
 // Pigments are assigned to existing material families.
 // No screen-wide tint: roofs, water, timber, plaster and clothing stay distinct.
 const indigo: Record<number, number> = {
-  0x786746: 0x64665f,
-  0x8b7854: 0x81837a,
-  0xcfbd8e: 0x5d999d,
+  // Umbrellas in madder, indigo, oiled paper and azurite.
+  0xc7b68d:0xd3a964,0xb49a71:0xb44931,0x967b5e:0x38636a,0x9d7964:0xab4f39,
+  0x89927e:0x598873,0xd2c29d:0xe1be79,0x8b9691:0x477585,0xb1a07b:0xb07c43,
+  0x9d8164:0xb8472e,0xb2a07a:0xdca453,0x87917c:0x487f69,0x8c938a:0x3c657a,
+  0xb4a37f:0xe0b87c,0x927e6d:0x985045,0x626047:0x527360,0x77704c:0x92a351,
+  0x786746: 0x535e60,
+  0x8b7854: 0x676d68,
+  0xcfbd8e: 0x488686,
   0xb09a6d: 0xc0b997,
-  0x9f814f: 0xcea15b,
-  0x917344: 0xb88d51,
+  0x9f814f: 0xbc8749,
+  0x917344: 0xab7547,
   0xb29b6b: 0xd2aa69,
   0x514a3b: 0x4c514d,
   0x5e513a: 0x555c56,

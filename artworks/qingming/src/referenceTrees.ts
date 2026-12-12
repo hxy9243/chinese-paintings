@@ -7,7 +7,7 @@ import type { TreeForm } from "./referenceAssets";
 // Individual pointed marks and branching sprays stay three dimensional; no
 // billboard or opaque foliage ball substitutes for the drawn crown.
 const bark = paintMaterial(0x6b6048), knotBark = paintMaterial(0x625740);
-const leaves = [0x626047, 0x77704c].map(c => paintMaterial(c));
+const leaves = [0x626047, 0x77704c].map(c => paintMaterial(c,false,false,false,true));
 const twigInk = createDryInk(.88), scarInk = createDryInk(.75);
 type V = THREE.Vector3;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -147,11 +147,12 @@ export function buildScrollTree(form: TreeForm, seed: number, detail: DetailLeve
             const angle = hash(j * 117 + k * 41 + q * 7 + n) * Math.PI;
             const outward = across.clone().multiplyScalar(Math.cos(angle)).addScaledVector(depth, Math.sin(angle));
             const long = tangent.clone().multiplyScalar(.032 + hash(q * 3 + n + seed) * .035).addScaledVector(outward, side * (.032 + hash(q + n * 5) * .028));
+            if (budding) long.multiplyScalar(1.42+hash(j*7+q)*.63);
             const endLeaf = c.clone().add(long), middle = c.clone().addScaledVector(long, .48);
-            const width = .0035 + (budding ? .002 : 0), lateral = tangent.clone().cross(long).normalize().multiplyScalar(width);
+            const width = .0035 + (budding ? .011+hash(j*3+q)*.013 : 0), lateral = tangent.clone().cross(long).normalize().multiplyScalar(width);
             triangle(foliage[(j + k + q) % 2], c, middle.clone().add(lateral), endLeaf);
             triangle(foliage[(j + k + q) % 2], c, endLeaf, middle.clone().sub(lateral));
-            line(twigs, c, endLeaf); leafCount++;
+            if(!budding || n===0)line(twigs, c, endLeaf); leafCount++;
           }
           if (detail > 0 && n % 2 === 0) {
             const endTwig = c.clone().addScaledVector(tangent, .09).addScaledVector(across, (n % 3 ? 1 : -1) * .055);

@@ -1,6 +1,6 @@
 import {
   BRIDGE,
-  BRIDGE_PEOPLE_PER_SIDE,
+  BRIDGE_PEOPLE_PER_SIDE, bridgeStation,
   HALLS,
   onBank,
   GROUND_Y,
@@ -77,6 +77,7 @@ export type WalkPose = {
   angle: number;
   // Direction of the path itself; riders' footprints follow it.
   track?: number;
+  strideWeight?: number;
   moving: boolean;
   stride: number;
 };
@@ -214,12 +215,7 @@ function prepareEnvironment() {
   );
   STATIC_OBSTACLES.forEach((o) => add({ s: o.s, d: o.d, r: o.radius }));
   for (let i = 0; i < BRIDGE_PEOPLE_PER_SIDE * 2; i++) {
-    const x =
-        -BRIDGE.length / 2 +
-        0.4 +
-        (Math.floor(i / 2) * (BRIDGE.length - 0.8)) /
-          (BRIDGE_PEOPLE_PER_SIDE - 1),
-      p = bridgePoint(x, i % 2 ? 1.32 : -1.32);
+    const p=bridgePoint(bridgeStation(i), i % 2 ? 1.34 : -1.34);
     add({ ...p, r: PERSON_RADIUS + 0.008 });
   }
 }
@@ -607,6 +603,7 @@ export function pedestrianPoses(time: number, seed = 0): WalkPose[] {
       angle: a.heading + turn * t,
       track: p.angle,
       moving: b.moving,
+      strideWeight: (a.moving?1:0)+(Number(b.moving)-Number(a.moving))*t*t*(3-2*t),
       stride: a.stride + (b.stride - a.stride) * t,
     };
   });

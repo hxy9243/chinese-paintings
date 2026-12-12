@@ -6,13 +6,16 @@ import { FIGURE_TYPES, figureDetail } from "./figureTypes";
 
 // Logical articulated actors feed compact instance buffers. Each level owns
 // genuinely different geometry; distant detail is not just a smaller framebuffer.
+const dyePalette=[0x345a78,0xa94931,0xf1d9ab,0x377065,0x375168,0xb67b3c,
+  0x8c4437,0x65867b,0xd1ad74,0x435960,0x665069,0xc66a44,0xe0c990,0x2f7778,
+  0x859a83,0x557797].map(c=>new THREE.Color(c));
 export function createCrowd(parent: THREE.Group,
   prototype: (variant: number, detail: DetailLevel) => THREE.Group) {
   const templates = FIGURE_TYPES.map((_, i) => [0, 1, 2].map(l => prototype(i, l as DetailLevel)));
   const actors: THREE.Group[] = [];
-  const pools: { source: THREE.Mesh | THREE.Line; variant: number; level: DetailLevel;
+  const pools: { source: THREE.Mesh | THREE.Line; variant: number; variants?:number[]; level: DetailLevel;
     bone: string; local: THREE.Matrix4; geometry?: THREE.InstancedBufferGeometry;
-    attribute?: THREE.InstancedBufferAttribute; drawable?: THREE.Mesh | THREE.LineSegments; actors?: THREE.Group[] }[] = [];
+    dye?: THREE.InstancedBufferAttribute; attribute?: THREE.InstancedBufferAttribute; drawable?: THREE.Mesh | THREE.LineSegments; actors?: THREE.Group[] }[] = [];
   templates.forEach((levels, variant) => levels.forEach((template, level) => {
     template.updateMatrixWorld(true);
     template.traverse(n => {
@@ -38,7 +41,16 @@ export function createCrowd(parent: THREE.Group,
     const geometry=mergeGeometries(geos);geos.forEach(g=>g.dispose());
     if(!geometry)throw Error("Incompatible crowd geometry attributes");
     const source=p.source instanceof THREE.Line?new THREE.LineSegments(geometry,p.source.material):new THREE.Mesh(geometry,p.source.material);
-    pools.push({...p,source,local:new THREE.Matrix4()});
+    // All figures use the same leg meshes within a material and detail
+    // level. One instance buffer per side and joint keeps knees affordable.
+    const shared=/-(leg|shin)$/.test(p.bone) && pools.find(other=>
+      other.level===p.level && other.bone===p.bone &&
+      other.source.material===source.material &&
+      other.source.geometry.attributes.position.count===geometry.attributes.position.count);
+    if(shared){
+      shared.variants!.push(p.variant);
+      geometry.dispose();
+    }else pools.push({...p,variants:[p.variant],source,local:new THREE.Matrix4()});
   }
   return {
     add(owner: THREE.Object3D, variant: number, name: string) {
@@ -53,11 +65,13 @@ export function createCrowd(parent: THREE.Group,
       actor.userData.variant=variant; actor.userData.figureType=FIGURE_TYPES[variant].name;
       actor.userData.detail=1;actor.userData.lod=1;actor.userData.bones={};
       actor.traverse(n=>{if(n.name)actor.userData.bones[n.name]=n;});
+      const index=actors.length;
+      actor.userData.fabric=dyePalette[(index*11+Math.floor(index/7)*5+variant*2+Math.floor(index/3))%dyePalette.length];
       owner.add(actor); actors.push(actor); return actor;
     },
     finish() {
       for (const pool of pools) {
-        pool.actors=actors.filter(a=>a.userData.variant===pool.variant);
+        pool.actors=actors.filter(a=>pool.variants!.includes(a.userData.variant));
         const count=pool.actors.length;
         if (!count) continue;
         const geo=new THREE.InstancedBufferGeometry().copy(pool.source.geometry as THREE.InstancedBufferGeometry);
@@ -69,6 +83,12 @@ export function createCrowd(parent: THREE.Group,
         material.vertexShader="attribute mat4 crowdMatrix;\n"+material.vertexShader
           .replace("modelMatrix*vec4(position,1.)","modelMatrix*crowdMatrix*vec4(position,1.)")
           .replace("mat3(modelMatrix)*normal","mat3(modelMatrix*crowdMatrix)*normal");
+        if(material.userData.dyed){
+          pool.dye=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(THREE.DynamicDrawUsage);
+          geo.setAttribute("clothColor",pool.dye);
+          material.vertexShader="attribute vec3 clothColor; varying vec3 dyeColor;\n"+material.vertexShader.replace("void main(){","void main(){dyeColor=clothColor;");
+          material.fragmentShader="varying vec3 dyeColor;\n"+material.fragmentShader.replace("mix(pigment,alternatePigment,mineralMix)","mix(pigment,dyeColor,mineralMix)");
+        }
         const drawable=pool.source instanceof THREE.Line ? new THREE.LineSegments(geo,material) : new THREE.Mesh(geo,material);
         drawable.name="animated-crowd"; drawable.userData.level=pool.level;
         drawable.frustumCulled=false; parent.add(drawable);pool.drawable=drawable;
@@ -105,10 +125,11 @@ export function createCrowd(parent: THREE.Group,
           if(!visible)continue;
           const bone=pool.bone?actor.userData.bones[pool.bone] as THREE.Group:actor;
           matrix.multiplyMatrices(inverse,bone.matrixWorld).multiply(pool.local);
+          if(pool.dye)actor.userData.fabric.toArray(pool.dye.array,count*3);
           matrix.toArray(pool.attribute.array,count++*16);
         }
         pool.geometry.instanceCount=count;pool.drawable.visible=count>0;
-        pool.attribute.needsUpdate=true;
+        pool.attribute.needsUpdate=true;if(pool.dye)pool.dye.needsUpdate=true;
       }
     },
     metadata() {
