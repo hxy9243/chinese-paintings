@@ -65,17 +65,18 @@ export function createInkFinish(renderer: THREE.WebGLRenderer) {
         float inkLine=smoothstep(.028,.19,sobel)*contourStrength*brushBreak*strength;
         color=mix(color,inkColor,clamp(inkLine*.52,0.,.72));
 
-        // Fast 4-tap capillary outer wash halo (4x faster than 16-tap ring)
+        // Short, irregular bleed at the paper edge. A wide fixed ring left
+        // four displaced copies of fine shoots against the bare silk.
         vec3 halo=vec3(0.);
         for(int i=0;i<4;i++){
           float a=float(i)*1.570796+.39;
-          vec2 offset=vec2(cos(a),sin(a))*texel*22.*(.6+strength);
+          vec2 offset=vec2(cos(a),sin(a))*texel*(1.3+2.1*noise(pixel*.14))*(.6+strength);
           vec4 neighbor=texture2D(source,p+offset);
           halo+=neighbor.rgb+background(p+offset)*(1.-neighbor.a);
         }
         halo*=.25;
         float outer=(1.-smoothstep(.25,.94,texture2D(source,p).a));
-        color=mix(color,min(background(p),halo),outer*min(1.,strength*1.4));
+        color=mix(color,min(background(p),halo),outer*min(.66,strength*.83));
 
         // Wet-edge pigment ring (水渍)
         float pooled=smoothstep(.04,.24,edge/8.);

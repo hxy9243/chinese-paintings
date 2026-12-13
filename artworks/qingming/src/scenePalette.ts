@@ -15,8 +15,8 @@ export const paletteInk = {
 };
 export const palettePaper = { value: new THREE.Vector3(0.78, 0.68, 0.46) };
 export const PALETTES = {
-  silk: { paper: 0xeee5cb, road: 0xc2b28c },
-  "indigo-amber": { paper: 0xf6ead1, road: 0xc6ab7e },
+  silk: { paper: 0xeee5cb, road: 0xab9068 },
+  "indigo-amber": { paper: 0xf6ead1, road: 0xb4926c },
 };
 
 export const currentArtStyleUniforms = {

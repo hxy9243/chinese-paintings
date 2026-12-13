@@ -125,43 +125,41 @@ const mortarInk = createDryInk(0.25);
 export function buildBridgeFoundations() {
   const group = new THREE.Group();
   group.name = "pale-brick-abutments";
-  const half = BRIDGE.length / 2,
-    width = BRIDGE.width + 0.32;
-  for (const side of [-1, 1])
-    for (let bay = 0; bay < 6; bay++) {
-      const x = side * (half + 0.25 - bay * 0.3);
-      // A stepped masonry shoulder follows the rising timber springing, rather
-      // than disappearing below the land at the extreme ends of the bridge.
-      const top = bridgeHeight(Math.abs(x) + 0.15) - 0.17;
-      const rows = Math.max(1, Math.floor((top + 0.12) / 0.135));
-      for (let row = 0; row < rows; row++) {
-        let z = -width / 2;
-        for (let col = 0; z < width / 2 - 0.001; col++) {
-          const length = Math.min(
-            col === 0 && row % 2 ? 0.23 : 0.46,
-            width / 2 - z,
-          );
-          const brick = new THREE.Mesh(
-            new THREE.BoxGeometry(0.294, 0.125, length - 0.009),
-            greys[(row + col + bay) % 2],
-          );
-          brick.position.set(x, -0.12 + row * 0.135 + 0.0625, z + length / 2);
-          group.add(brick);
-          const joints = new THREE.LineSegments(
-            new THREE.EdgesGeometry(brick.geometry),
-            mortarInk,
-          );
-          joints.position.copy(brick.position);
-          group.add(joints);
-          z += length;
-        }
+  const half = BRIDGE.length / 2;
+  const front=half-1.445;
+  const bearing=half-1.29;
+  const crown=bridgeHeight(bearing)-.424;
+  // Continuous backing below the cap prevents strips of river showing
+  // between stones. Break vertical joints on successive courses.
+  const block=(x:number,y:number,z:number,w:number,h:number,d:number,shade:number)=>{
+    const g=new THREE.BoxGeometry(w,h,d),brick=new THREE.Mesh(g,greys[shade%2]);
+    brick.position.set(x,y,z);group.add(brick);
+    const joints=new THREE.LineSegments(new THREE.EdgesGeometry(g),mortarInk);
+    joints.position.copy(brick.position);group.add(joints);
+  };
+  for(const side of [-1,1]){
+    const bottom=-.155,rows=5,step=(crown-bottom-.078)/rows;
+    for(let row=0;row<rows;row++){
+      const lip=front+.014*row;
+      const w=BRIDGE.width+.48-.042*row;
+      const depth=.77-.083*row;
+      let z=-w/2;
+      for(let col=0;z<w/2-.001;col++){
+        const span=Math.min(w/2-z,col===0 && row%2?.223:.482+.03*Math.sin(2*col+row));
+        block(side*(lip+depth/2),bottom+step*(row+.5),z+span/2,depth,step,span,row+col);
+        z+=span;
       }
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.045, width + 0.035),
-        greys[1],
-      );
-      cap.position.set(x, -0.12 + rows * 0.135 + 0.012, 0);
-      group.add(cap);
     }
+    const capWidth=BRIDGE.width+.39;
+    for(let j=0;j<6;j++)
+      block(side*(front+.232),crown-.039,capWidth*((j+.5)/6-.5),.428,.078,capWidth/6,j);
+    // Return the foundation into the earth instead of ending it in open air.
+    for(const sign of [-1,1]){
+      for(let j=0;j<3;j++){
+        const x=front+.498+j*.244,top=Math.min(crown-.053,bridgeHeight(x+.122)-.201);
+        block(side*x,(top+bottom)/2,sign*(BRIDGE.width/2+.029),.245,top-bottom,.228,j);
+      }
+    }
+  }
   return group;
 }

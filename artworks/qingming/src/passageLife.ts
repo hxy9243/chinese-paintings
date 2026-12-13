@@ -1,3 +1,5 @@
+import { COURTYARD_TREES } from "./courtyardTrees";
+import type { Crown } from "./referenceTrees";
 import { wander } from "./peopleMotion";
 import { pedestrianPoses } from "./pedestrians";
 export {
@@ -181,6 +183,7 @@ export const FEATURE_TREES: (PassagePoint & {
   id: string;
   size: number;
   form: "spreading" | "pollard" | "sapling";
+  crown?: Crown;
 })[] = [{ ...REFERENCE_TREE, id: "near-quay-old-tree" }];
 const observedTrees = [
   {
@@ -240,6 +243,13 @@ FEATURE_TREES.push(...observedTrees);
 STREET_OBSTACLES.push(
   ...FEATURE_TREES.map((t) => ({ s: t.s, d: t.d, radius: 0.45 * t.size })),
 );
+// Garden roots register directly with reserve, which also protects them
+// from static props and people. Street routes read this same registry.
+for (const tree of COURTYARD_TREES) {
+  const radius = .44 * tree.size;
+  if (offStreet(tree, radius) && reserve(tree, radius, "garden-tree"))
+    FEATURE_TREES.push(tree);
+}
 // Keep a tall willow grove clear before allocating the denser market.
 const willowGrove = reserve({ s: 20.6, d: -15.2 }, 1.1, "willow")
   ? [{ s: 20.6, d: -15.2, kind: "willow" as const, size: 1.15 }]

@@ -18,6 +18,14 @@ export const paintingAmount = { value: 1 };
 export const hullWashes = Array.from({length:16},()=>new THREE.Vector4(1e3,1e3,0,0));
 export const waterTime = { value: 0 };
 
+// Bend branches, dry-ink outlines and leaf anchors together in world space.
+// Rooted bark stays still; the tips of individual leaves flutter separately.
+const crownWind = `
+  float windPhase=world.x*.61+world.z*.43-waterTime*1.34;
+  float bow=smoothstep(.9,5.7,world.y);
+  world.xyz+=vec3(1.,.09,.57)*bow*(.063*sin(windPhase)+.019*sin(windPhase*2.3+world.y));
+`;
+
 function classifySurface(color: number, ground: boolean, bank: boolean, water: boolean, foliage: boolean): number {
   if (water) return 4;
   if (foliage) return 3;
@@ -35,8 +43,9 @@ export function paintMaterial(
   ground = false,
   bank = false,
   water = false,
-  foliage = false,
+  treePart?: "leaf" | "bark",
 ) {
+  const foliage = treePart === "leaf";
   const surfaceKind = classifySurface(color, ground, bank, water, foliage);
   return new THREE.ShaderMaterial({
     clipping: true,
@@ -50,7 +59,7 @@ export function paintMaterial(
       styleFinish: currentArtStyleUniforms.styleFinish,
       surfaceKind: { value: surfaceKind },
       bank: { value: bank ? 1 : 0 },
-      ...roadUniforms,
+      ...(bank ? roadUniforms : {}),
       roadPigment: { value: new THREE.Color(PALETTES.silk.road) },
       alternateRoadPigment: {
         value: new THREE.Color(PALETTES["indigo-amber"].road),
@@ -60,7 +69,6 @@ export function paintMaterial(
       water: { value: water ? 1 : 0 },
       waterTime,
       hullWashes:{value:hullWashes},
-      foliage: { value: foliage ? 1 : 0 },
     },
     transparent: true,
     depthWrite: !ground,
@@ -68,12 +76,18 @@ export function paintMaterial(
     vertexShader: `
       #include <clipping_planes_pars_vertex>
       varying vec3 point; varying vec3 facing; varying vec3 brushPoint;
-      uniform float water;uniform float waterTime;uniform float foliage;
+      uniform float water;uniform float waterTime;
+      ${foliage ? "attribute vec3 leafData; varying vec2 leafWash;" : ""}
       ${riverShader}
       void main(){vec4 world=modelMatrix*vec4(position,1.);point=world.xyz;brushPoint=position;
         facing=normalize(mat3(modelMatrix)*normal);
         if(water>.5){world.y=waterHeight(riverPoint(world.xyz),waterTime);}
-        if(foliage>.5){world.x+=sin(waterTime*.85+world.z*2.1+world.y)*.018;world.z+=cos(waterTime*.7+world.x*1.6)*.012;}
+        ${treePart ? crownWind : ""}
+        ${foliage ? `
+        leafWash=leafData.xy;
+        float wave=world.x*.78+world.z*.45-waterTime*1.42;
+        float breeze=(.58+.42*sin(wave))*(.029*sin(wave*2.1+world.y)+.012*cos(world.z*4.3-waterTime*4.1));
+        world.xyz+=vec3(1.,.32,.54)*breeze*leafData.z;` : ""}
         point=world.xyz;
         vec4 mvPosition=viewMatrix*world;gl_Position=projectionMatrix*mvPosition;
         #include <clipping_planes_vertex>
@@ -81,6 +95,7 @@ export function paintMaterial(
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
       uniform vec4 hullWashes[16];
+      ${foliage ? "varying vec2 leafWash;" : ""}
       uniform vec3 pigment;uniform vec3 alternatePigment;uniform float paletteAmount;uniform vec3 palettePaper;uniform vec3 paletteInk;
       uniform vec4 styleSurface;uniform vec4 styleFinish;uniform float surfaceKind;
       uniform vec3 roadPigment;uniform vec3 alternateRoadPigment;uniform float bank;
@@ -91,7 +106,7 @@ export function paintMaterial(
         return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
           mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
       ${paintingBoundaryShader}
-      ${roadShader}
+      ${bank ? roadShader : ""}
       ${riverShader}
       void main(){
         #include <clipping_planes_fragment>
@@ -105,6 +120,15 @@ export function paintMaterial(
         vec3 paper=palettePaper;
         float mineralMix=clamp(max(paletteAmount,mineralSat),0.,1.);
         vec3 localPigment=mix(pigment,alternatePigment,mineralMix);
+        ${foliage ? `
+        // Mineral green in the shade, gamboge at the ends of the shoots.
+        float light=clamp(leafWash.x+.19*(wash-.5),0.,1.);
+        vec3 green=mix(vec3(.027,.068,.055),vec3(.152,.291,.121),smoothstep(.04,.65,light));
+        green=mix(green,vec3(.604,.626,.182),smoothstep(.58,1.,light));
+        vec3 silkLeaf=mix(pigment*.51,vec3(.54,.50,.172),light*light);
+        localPigment=mix(silkLeaf,green,mineralMix);
+        vec3 petal=mix(vec3(.696,.186,.122),vec3(1.,.86,.688),light);
+        localPigment=mix(localPigment,petal,leafWash.y*(.65+.35*mineralMix));` : ""}
         // Xieyi Splash-Ink (mineralSat < 0) pulls pigments into 5-tone pine-soot ink washes
         if(mineralSat<0.){
           float lum=clamp(dot(localPigment,vec3(.299,.587,.114))*1.12,.08,.94);
@@ -112,14 +136,10 @@ export function paintMaterial(
           localPigment=mix(localPigment,shuimoTone,clamp(-mineralSat,0.,.82));
         }
         vec2 scrollCoord=vec2(point.x*.64278761+point.z*.76604444,-point.x*.76604444+point.z*.64278761);
-        if(bank>.5){
-          float roadWear=wornRoad(scrollCoord);
-          // Organic courtyard & crossroads earth modulation breaks sterile flat planes
-          float yardPatch=noise(vec3(scrollCoord*.38,1.7))*.5+noise(vec3(scrollCoord*1.9,4.2))*.5;
-          vec3 rPigment=mix(roadPigment,alternateRoadPigment,mineralMix);
-          if(mineralSat<0.)rPigment=mix(rPigment,mix(paletteInk,paper,.68),clamp(-mineralSat,0.,.75));
-          localPigment=mix(localPigment,rPigment,roadWear*.58+smoothstep(.52,.82,yardPatch)*.24);
-        }
+        ${bank ? `
+        vec3 clay=mix(roadPigment,alternateRoadPigment,mineralMix);
+        if(mineralSat<0.)clay=mix(clay,mix(paletteInk,paper,.47),clamp(-mineralSat,0.,.75));
+        localPigment=wornRoad(scrollCoord,localPigment,clay,paletteInk,mineralMix);` : ""}
         // Two translucent pigment glazes over raw silk substrate
         float glaze=noise(stroke*vec3(2.1,3.8,2.6));
         float second=noise(stroke*9.2+vec3(17.,4.,9.));
@@ -157,11 +177,12 @@ export function paintMaterial(
         }
 
         if(surfaceKind>2.5 && surfaceKind<3.5){
-          float leafWash=noise(stroke*.9+vec3(6.1,1.2,8.));
-          painted=mix(painted,localPigment*(.6+leafWash*.95),.75);
+          float pooledInk=noise(stroke*.9+vec3(6.1,1.2,8.));
+          painted=mix(painted,localPigment*(.71+pooledInk*.77),.75);
         }
         // Five-Tone Ink AO & Directional Raking Light
         float cavity=(1.-sunDot)*shadowContrast*.26 + clamp(-n.y,0.,1.)*aoStrength*.28;
+        ${foliage ? "cavity*=.38;" : ""}
         painted=mix(painted,paletteInk,clamp(cavity,0.,.52));
         // Subtle warm raking highlight on sunlit roofs & bridge timbers in high-contrast styles
         float sunHighlight=pow(sunDot,3.)*max(0.,shadowContrast-.75)*.14;
@@ -210,11 +231,16 @@ export function paintMaterial(
           painted=mix(painted,paper,smoothstep(.94,1.,ripple)*smoothstep(.50,.73,flow)*.19);
         }
         if(bank>.5){
-          float path=wornRoad(scrollCoord);
+          painted=mix(painted,localPigment,.46);
+          // Let the earth wash disperse ahead of the outer silk fade.
+          // Keep buildings, trunks and traffic on their shared edge mask.
+          vec2 margin=abs(scrollCoord-vec2(-10.,0.))-vec2(44.,23.);
+          float wick=noise(vec3(scrollCoord*.45,12.))*.7+noise(vec3(scrollCoord*1.9,10.))*.3;
+          float bleed=smoothstep(-2.1,5.2,max(margin.x,margin.y)+(wick-.5)*2.7);
+          painted=mix(painted,paper,bleed*(.45+.42*wick));
           float grassy=noise(vec3(scrollCoord*vec2(.66,1.4),8.));
           float moss= (1.-smoothstep(.18,1.55,abs(shore-.28))) * (.12+.54*grassy);
-          painted=mix(painted,vec3(.21,.31,.118),moss*(1.-path*.84)*mineralMix);
-          painted*=1.-.14*noise(vec3(scrollCoord*.46,3.8))*(1.-path);
+          painted=mix(painted,vec3(.21,.31,.118),moss*.74*mineralMix);
           float wet=1.-smoothstep(-.15,.75,shore);
           painted*=1.-wet*(.11+noise(vec3(river*9.,2.))*.14);
           painted=mix(painted,paper,wet*noise(vec3(river*4.,9.))*.15);
@@ -244,7 +270,7 @@ export function paintMaterial(
   });
 }
 
-export function createDryInk(fade = 1) {
+export function createDryInk(fade = 1, tree = false) {
   return new THREE.ShaderMaterial({
     clipping: true,
     transparent: true,
@@ -252,13 +278,17 @@ export function createDryInk(fade = 1) {
     uniforms: {
       painting: paintingAmount,
       fade: { value: fade },
+      ...(tree ? {waterTime} : {}),
       paletteInk,
       styleLineWeight: currentArtStyleUniforms.styleLineWeight,
     },
     vertexShader: `
       #include <clipping_planes_pars_vertex>
       varying vec3 point;varying vec3 strokePoint;
-      void main(){vec4 world=modelMatrix*vec4(position,1.);point=world.xyz;strokePoint=position;
+      ${tree ? "uniform float waterTime;" : ""}
+      void main(){vec4 world=modelMatrix*vec4(position,1.);
+        ${tree ? crownWind : ""}
+        point=world.xyz;strokePoint=position;
         vec4 mvPosition=viewMatrix*world;gl_Position=projectionMatrix*mvPosition;
         #include <clipping_planes_vertex>
       }`,

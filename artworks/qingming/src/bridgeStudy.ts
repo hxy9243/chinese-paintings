@@ -1,6 +1,8 @@
+import {buildRoadAnimal} from "./roadAnimals";
+import {palm,reach} from "./livingActions";
 import { walkCycle,browse,inspectWare,shelterInk,groundInk,sweepOar,haulLine } from "./livingActions";
 import * as THREE from "three";
-import {buildScrollTree} from "./referenceTrees";
+import {buildScrollTree, type Crown} from "./referenceTrees";
 import {buildCrossroadsHouse,buildDistantReferenceHouse,buildReferenceHouse} from "./crossroadsArchitecture";
 import {buildReferenceCoveredCart} from "./referenceStreetObjects";
 import {createCrossroadsGround,CROSSROADS_PEOPLE,CROSSROADS_CARTS,loiterPose} from "./crossroads";
@@ -142,8 +144,8 @@ function beam(
 }
 let geometryDetail: DetailLevel = 2;
 // Curved, asymmetric forks replace radial branch sprays and billboard crowns.
-function characterTree(parent: THREE.Object3D,x:number,z:number,form:TreeForm,seed:number,leafy=false){
-  const tree=buildScrollTree(form,seed,geometryDetail,form==="spreading",leafy);
+function characterTree(parent: THREE.Object3D,x:number,z:number,form:TreeForm,seed:number,leafy=false,crown?:Crown){
+  const tree=buildScrollTree(form,seed,geometryDetail,form==="spreading",leafy,crown);
   tree.position.set(x,GROUND_Y,z);parent.add(tree);return tree;
 }
 function tree(parent:THREE.Object3D,x:number,z:number,leafy:boolean){
@@ -165,6 +167,11 @@ function riversideNature(parent: THREE.Group) {
               n.s,
             );
       t.scale.set(n.size * 0.85, n.size * 1.1, n.size * 0.85);
+      continue;
+    }
+    if (n.kind === "willow") {
+      const willow = characterTree(parent,p.x,p.z,"sapling",n.s,true,"willow");
+      willow.scale.setScalar(n.size * .86);
       continue;
     }
     const g = new THREE.Group();
@@ -197,43 +204,6 @@ function riversideNature(parent: THREE.Group) {
           green,
         );
       }
-    } else {
-      beam(g, [0, 0, 0], [0.12, 1.3, 0], 0.07);
-      for (let j = 0; j < 9; j++) {
-        const a = j * 2.4,
-          x = Math.cos(a) * 0.65,
-          z = Math.sin(a) * 0.65;
-        beam(g, [0.12, 1.05, 0], [x, 1.5 + (j % 3) * 0.12, z], 0.02);
-        for (let strand = 0; strand < (geometryDetail===0?2:5); strand++) {
-          const pts = [];
-          for (let k = 0; k <= 9; k++) {
-            const t = k / 9;
-            pts.push(
-              new THREE.Vector3(
-                x + Math.cos(a) * t * 0.22 + strand * 0.035,
-                1.6 + (j % 3) * 0.12 - t * t * (0.8 + strand * 0.12),
-                z + Math.sin(a) * t * 0.23,
-              ),
-            );
-          }
-          g.add(
-            new THREE.Line(
-              new THREE.BufferGeometry().setFromPoints(pts),
-              riverInk,
-            ),
-          );
-          for (let k = 1; k < 10; k++) {
-            const v = pts[k];
-            beam(
-              g,
-              v.toArray(),
-              [v.x + 0.03, v.y - 0.085, v.z + 0.025],
-              0.013,
-              green,
-            );
-          }
-        }
-      }
     }
   }
 }
@@ -252,68 +222,19 @@ function horseCart(parent: THREE.Group, index: number, kind: TrafficKind = CART_
   g.scale.setScalar(0.4);
   parent.add(g);
   g.userData.trafficKind=kind;
-  const animal=new THREE.Group();animal.name="draught-animal";g.add(animal);
-  const donkey=kind==="donkey-cart" || kind==="pack-horse";
-  const coat = donkey ? pale : index % 2 ? dark : wood;
-  // Horse faces local +x: rounded barrel, sloping neck, muzzle and alert ears.
-  const body = mesh(animal, new THREE.SphereGeometry(1, 10, 7), coat, 0.65, 0.65, 0);
-  body.scale.set(0.48, 0.22, 0.2);
-  const headGroup = new THREE.Group();
-  g.add(headGroup);
-  beam(headGroup, [0.9, 0.68, 0], [1.12, 1.03, 0], 0.13, coat);
-  const head = mesh(
-    headGroup,
-    new THREE.SphereGeometry(1, 8, 6),
-    coat,
-    1.22,
-    1.02,
-    0,
-  );
-  head.scale.set(0.24, 0.12, 0.105);
-  for (const z of [-0.075, 0.075])
-    beam(headGroup, [1.12, 1.1, z], [1.07, donkey ? 1.43 : 1.26, z], donkey ? 0.035 : 0.025, coat);
-  for(const side of [-1,1]){
-    mesh(headGroup,new THREE.SphereGeometry(.016,6,4),dark,1.28,1.065,side*.102,false);
-    beam(headGroup,[1.36,.99,side*.08],[1.06,1.07,side*.086],.009,dark);
-  }
-  beam(headGroup,[1.12,.95,-.11],[1.12,.95,.11],.012,linen);
-  const legs: THREE.Group[] = [];
-  for (const x of [0.35, 0.94])
-    for (const z of [-0.14, 0.14]) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.59, z);
-      leg.name = "horse-leg";
-      g.add(leg);
-      beam(leg, [0, 0, 0], [0.02, -0.29, 0], 0.04, coat);
-      beam(leg, [0.02, -0.29, 0], [0, -0.555, 0], 0.029, coat);
-      box(leg, 0.105, 0.06, 0.075, 0.025, -0.56, 0, coat);
-      legs.push(leg);
+  const wheels:THREE.Group[]=[];
+  const harness=kind==="donkey-cart"?.86:kind==="ox-cart"?.84:1;
+  if(kind!=="pack-horse"&&kind!=="riding-horse"){
+  for(const z of [-.277,.277]){
+    if(kind==="handcart")beam(g,[-1.2,.42,z],[.97,.997,z],.025,wood);
+    else {
+      beam(g,[-1.19,.375,z],[1.056,.885*harness,z],.024,wood);
+      beam(g,[.947,.857*harness,z],[1.096,1.035*harness,z*.82],.015,dark);
     }
-  if(kind==="ox-cart")for(const side of [-1,1]){
-    beam(headGroup,[1.1,1.1,side*.07],[1.07,1.24,side*.18],.025,linen);
-    beam(headGroup,[1.07,1.24,side*.18],[1.18,1.28,side*.21],.014,linen);
   }
-  beam(animal, [0.22, 0.72, 0], [0.04, 0.35, 0.03], 0.055, dark);
-  beam(animal, [0.94, 0.88, 0], [1.05, 1.12, 0], 0.045, dark);
-  const wheels: THREE.Group[] = [];
-  if(kind==="riding-horse"){
-    // Saddle cloth, padded seat, girth, stirrup leathers and reins.
-    const cloth=mesh(animal,new THREE.SphereGeometry(1,10,6,0,Math.PI*2,0,Math.PI*.42),index%2?linen:green,.64,.73,0);
-    cloth.scale.set(.27,.16,.24);
-    const seat=mesh(animal,new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI*.5),dark,.62,.85,0);
-    seat.scale.set(.16,.05,.15);
-    for(const side of [-1,1]){
-      beam(animal,[.62,.86,side*.14],[.62,.5,side*.2],.008,dark);
-      box(animal,.05,.012,.04,.62,.49,side*.2,dark);
-    }
-    beam(animal,[.62,.86,0],[.62,.45,0],.01,dark);
-    for(const side of [-1,1])beam(g,[.72,1.42,side*.06],[1.34,1.0,side*.08],.006,dark);
-  } else if(kind!=="pack-horse") {
-  // Two wooden shafts visibly join harness and cart.
-  for (const z of [-0.24, 0.24]) {
-    beam(g, [-1.1, 0.38, z], [0.85, 0.47, z], 0.025);
-    beam(g, [0.82, 0.48, z], [0.82, 0.84, z * 0.7], 0.018, dark);
-    beam(g, [-0.58, 0.86, z / 2], [1.3, 1.02, z / 3], 0.008, dark);
+  if(kind!=="handcart"){
+    box(g,.29,.043,.5,-.12,.132,0,wood);
+    for(const z of [-.235,.235])beam(g,[-.43,.43,z],[-.11,.13,z],.02,dark);
   }
   box(g, 1.05, 0.1, 0.64, -0.85, 0.43, 0);
   for (const z of [-0.31, 0.31]) {
@@ -334,62 +255,41 @@ function horseCart(parent: THREE.Group, index: number, kind: TrafficKind = CART_
     }
     wheels.push(wheel);
   }
-  if (index % 2) {
-    const canopy = mesh(
-      g,
-      new THREE.CylinderGeometry(0.34, 0.34, 0.85, 12, 1, true, 0, Math.PI),
-      linen,
-      -0.96,
-      0.65,
-      0,
-    );
-    canopy.rotation.z = Math.PI / 2;
-  } else
-    for (let i = 0; i < 3; i++) {
-      const sack = mesh(
-        g,
-        new THREE.SphereGeometry(0.2, 7, 5),
-        linen,
-        -1.13 + i * 0.23,
-        0.65,
-        0,
-      );
-      sack.scale.set(0.8, 0.8, 1.25);
+  // A mat hood runs lengthwise. Its spring line sits on the wagon rails.
+  if (kind==="covered-cart") {
+    const hood=mesh(g,new THREE.CylinderGeometry(.34,.34,.86,22,1,true,Math.PI,Math.PI),linen,-.966,.685,0,false);
+    hood.rotation.z=-Math.PI/2;
+    for(let k=0;k<=4;k++){
+      const rib=mesh(g,new THREE.TorusGeometry(.345,.012,5,20,Math.PI),wood,-1.398+.216*k,.685,0,false);
+      rib.rotation.y=Math.PI/2;
     }
-  } else {
-    // Independent laden pack donkey: saddlebags replace the cart, not just its color.
-    for(const side of [-1,1]){
-      const bag=mesh(animal,new THREE.SphereGeometry(1,10,7),linen,.6,.64,side*.23);
-      bag.scale.set(.26,.19,.14);
-      for(const x of [.4,.6,.8])beam(animal,[x,.82,side*.2],[x,.49,side*.29],.008,dark);
-      if(side===1){
-        const bundle=mesh(animal,new THREE.CylinderGeometry(.12,.12,.52,8),linen,.6,.92,0);
-        bundle.rotation.z=Math.PI/2;
-      }
-      beam(animal,[.39,.78,side*.19],[.79,.51,side*.33],.014,dark);
+  }else {
+    for(let i=0;i<3;i++){
+      const sack=mesh(g,new THREE.SphereGeometry(.2,12,8),linen,-1.18+i*.238,.62,0,false)
+      sack.scale.set(.74,.82,1.28);
+      beam(g,[-1.18+i*.238,.783,-.084],[-1.18+i*.238,.783,.084],.008,dark)
     }
   }
-  if(kind==="handcart"){
-    animal.removeFromParent();headGroup.removeFromParent();legs.forEach(leg=>leg.removeFromParent());
-    legs.length=0;
-    // Handles reach the porter's hands; no invisible horse is rendered.
-    for(const side of [-1,1])beam(g,[-.4,.43,side*.24],[.58,.54,side*.24],.024,wood);
+  for(const z of [-.31,.31]){
+    beam(g,[-1.4,.725,z],[-.323,.725,z],.019,dark);
+    for(const x of [-1.36,-.936,-.369])beam(g,[x,.415,z],[x,.749,z],.023,wood);
   }
-  if(kind==="pack-horse")beam(g,[1.3,1.02,0],[1.9,.78,.13],.008,dark);
-  if(kind==="riding-horse"){
-    g.scale.setScalar(RIDING_HORSE_SCALE);
-    // A flowing tail, which the harnessed cart horses do not show.
-    beam(animal,[.16,.74,0],[-.06,.42,.02],.035,coat);
+  beam(g,[-.94,.31,-.451],[-.94,.31,.451],.048,dark);
   }
-  animal.scale.y=1.6;headGroup.scale.y=1.6;
-  legs.forEach(leg=>{leg.position.y*=1.6;leg.scale.y=1.6;});
-  const animated = [...legs, ...wheels, headGroup];
-  animated.forEach((part) => g.remove(part));
+  if(kind==="riding-horse")g.scale.setScalar(RIDING_HORSE_SCALE);
+  wheels.forEach(w=>{g.remove(w);w.position.y=.315;});
   batchStatic(g);
-  animated.forEach((part) => {
-    batchStatic(part);
-    if(kind!=="handcart"||part!==headGroup)g.add(part);
-  });
+  wheels.forEach(w=>{batchStatic(w);g.add(w)});
+  const animal=kind==="handcart"?null:buildRoadAnimal(g,kind,index);
+  // Allow room for the driver’s footboard and a full backswing of the hind legs.
+  if(animal&&kind!=="riding-horse"&&kind!=="pack-horse")animal.root.position.x=.223;
+  // Reins run between the moving bit rings and actual hand bones.
+  const links=animal?(kind==="pack-horse"?[1]:[-1,1]).map(side=>{
+    const geo=new THREE.BufferGeometry().setAttribute("position",new THREE.BufferAttribute(new Float32Array(9*3),3));
+    const rein=new THREE.Line(geo,ink);
+    rein.frustumCulled=false;rein.name="rein";g.add(rein);
+    return {side,geo};
+  }):[];
   // Clip the traffic to the same rounded ground boundary. Each train wraps
   // only after its entire horse, cart and driver have left that boundary.
   const materials = new Map<THREE.Material, THREE.ShaderMaterial>();
@@ -413,7 +313,28 @@ function horseCart(parent: THREE.Group, index: number, kind: TrafficKind = CART_
     n.material = material;
   });
   g.name = "horse-cart";
-  return { group: g, legs, wheels, head: headGroup };
+  function reins(p:Parameters<typeof reach>[0]){
+    if(!animal){
+      for(const right of [false,true]){
+        const handle=g.localToWorld(new THREE.Vector3(.915,.982,right?-.277:.277));
+        reach(p,right,handle,1,palm(p,right));
+      }
+      return;
+    }
+    for(const {side,geo} of links){
+      const right=side<0,elbow=right?p.rightElbow:p.leftElbow;
+      const grip=g.worldToLocal(elbow.localToWorld(palm(p,right)));
+      const bit=g.worldToLocal(animal.poll.localToWorld(new THREE.Vector3(.283,-.233,side*.085)));
+      const a=geo.getAttribute("position");
+      for(let j=0;j<=8;j++){
+        const f=j/8,sag=4*f*(1-f);
+        const at=bit.clone().lerp(grip,f);
+        a.setXYZ(j,at.x,at.y-sag*.067,at.z+side*sag*(kind==="riding-horse"?.079:.193));
+      }
+      a.needsUpdate=true;
+    }
+  }
+  return {group:g,wheels,animal,reins};
 }
 // Batch the static model: details should not require hundreds of draw calls.
 function batchStatic(group: THREE.Group) {
@@ -503,6 +424,9 @@ function bank(parent: THREE.Group, side: "near" | "far") {
     0,
     false,
   );
+  // Keep buried faces (the masonry returns and the underside of the
+  // approach) behind the street surface even at grazing camera angles.
+  ground.material.depthWrite = true;
   ground.rotation.x = -Math.PI / 2;
   const face=buildBankFace(side);batchStatic(face);parent.add(face);
   const marks: THREE.Vector3[] = [];
@@ -955,115 +879,99 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   group.add(bridge);
   const height = bridgeHeight,
     half = BRIDGE.length / 2;
-  // Broad transverse decking seated on five longitudinal timber ribs.
-  for (let i = 0; i < 56; i++) {
-    const dx = BRIDGE.length / 56,
-      x = -half + (i + 0.5) * dx;
-    const plank = box(
-      bridge,
-      dx + 0.008,
-      0.09,
-      BRIDGE.width,
-      x,
-      height(x) - 0.045,
-      0,
-    );
-    plank.rotation.z = Math.atan2(height(x + dx / 2) - height(x - dx / 2), dx);
+  // Each board spans the chord of its two ends. Horizontal widths alone
+  // leave daylight between adjacent boards on the steepest part of the arch.
+  const width=BRIDGE.width/2;
+  const plank=(a:number,b:number,ya:number,yb:number,depth:number,w:number,z=0,m=wood)=>{
+    const angle=Math.atan2(yb-ya,b-a);
+    const x=(a+b)/2+Math.sin(angle)*depth/2;
+    const y=(ya+yb)/2-Math.cos(angle)*depth/2;
+    const obj=box(bridge,Math.hypot(b-a,yb-ya)+.002,depth,w,x,y,z,m);
+    obj.rotation.z=angle;
+  };
+  const boardCount=64;
+  for(let i=0;i<boardCount;i++){
+    const a=-half+i*BRIDGE.length/boardCount,b=a+BRIDGE.length/boardCount;
+    const h=(x:number)=>height(x)+.015*THREE.MathUtils.smoothstep(Math.abs(x),half-.55,half);
+    plank(a,b,h(a),h(b),.094,BRIDGE.width);
   }
-  // Staggered overlapping timber courses give the open arch its deep structure.
-  for (const z of [-0.88, -0.44, 0, 0.44, 0.88]) {
-    for (let layer = 0; layer < 3; layer++) {
-      const count = 10,
-        step = BRIDGE.length / count;
-      for (let i = 0; i < count; i++) {
-        const a = -half + i * step,
-          b = Math.min(half, a + step * 1.24);
-        const inset = 0.14 + layer * 0.105;
-        beam(
-          bridge,
-          [a, height(a) - inset, z],
-          [b, height(b) - inset, z],
-          0.064,
-          layer === 1 ? dark : wood,
-        );
+  // The transverse logs catch alternating courses of longitudinal timbers.
+  // Keep the channel clear beneath the span and seat the ends on the caps.
+  for(const z of [-1.48,-.98,-.49,0,.49,.98,1.48]){
+    for(let layer=0;layer<2;layer++){
+      const step=BRIDGE.length/9;
+      for(let i=0;i<9;i++){
+        const a=-half+i*step,b=Math.min(half,a+step*1.17);
+        const inset=.157+layer*.131;
+        beam(bridge,[a,height(a)-inset,z],[b,height(b)-inset,z],.087,layer?dark:wood);
       }
     }
   }
-  // Paired outer arch bands and transverse tie logs; no piers in the channel.
-  for (let i = 0; i < 24; i++) {
-    const a = -half + (i * BRIDGE.length) / 24,
-      b = a + BRIDGE.length / 24;
-    for (const side of [-1, 1]) {
-      const z = side * (BRIDGE.width / 2 + 0.035);
-      for (const inset of [0.12, 0.38])
-        beam(
-          bridge,
-          [a, height(a) - inset, z],
-          [b, height(b) - inset, z],
-          0.052,
-        );
-      if (i % 2 === 0)
-        beam(
-          bridge,
-          [a, height(a) - 0.38, z],
-          [b, height(b) - 0.12, z],
-          0.038,
-          dark,
-        );
-    }
-    if (i % 2 === 0)
-      beam(
-        bridge,
-        [a, height(a) - 0.25, -BRIDGE.width / 2 - 0.12],
-        [a, height(a) - 0.25, BRIDGE.width / 2 + 0.12],
-        0.065,
-      );
-  }
-  for (let i = 0; i <= 16; i++) {
-    const x = -half + (i * BRIDGE.length) / 16;
-    beam(
-      bridge,
-      [x, height(x) - 0.13, -BRIDGE.width / 2],
-      [x, height(x) - 0.13, BRIDGE.width / 2],
-      0.045,
-    );
-    for (const z of [-BRIDGE.width / 2, BRIDGE.width / 2]) {
-      beam(bridge, [x, height(x), z], [x, height(x) + BRIDGE_RAIL_HEIGHT, z], 0.021);
-      if (i < 16) {
-        const next = x + BRIDGE.length / 16;
-        for (const rail of [BRIDGE_RAIL_HEIGHT / 2, BRIDGE_RAIL_HEIGHT])
-          beam(
-            bridge,
-            [x, height(x) + rail, z],
-            [next, height(next) + rail, z],
-            0.018,
-          );
+  for(let i=0;i<16;i++){
+    const a=-half+i*BRIDGE.length/16,b=a+BRIDGE.length/16;
+    const x=(a+b)/2;
+    beam(bridge,[x,height(x)-.23,-width-.159],[x,height(x)-.23,width+.159],.071,dark);
+    for(const sign of [-1,1]){
+      const z=sign*(width-.052);
+      // Continuous fascia and curb, with diagonal braces mirrored at the crown.
+      plank(a,b,height(a)-.045,height(b)-.045,.133,.127,z);
+      plank(a,b,height(a)+.046,height(b)+.046,.071,.091,z);
+      plank(a,b,height(a)-.318,height(b)-.318,.11,.113,z);
+      // A narrow continuous lower cheek hides the end grain of the lapped ribs.
+      beam(bridge,[a,height(a)-.412,z],[b,height(b)-.412,z],.045,dark);
+      beam(bridge,[a,height(a)-.421,z+sign*.008],[b,height(b)-.421,z+sign*.008],.033,wood);
+      const start=x<0?a:b,end=x<0?b:a;
+      beam(bridge,[start,height(start)-.38,z],[end,height(end)-.114,z],.048,wood);
+      for(const rail of [.197,BRIDGE_RAIL_HEIGHT]){
+        const r=rail>.3?.027:.018;
+        beam(bridge,[a,height(a)+rail,z],[b,height(b)+rail,z],r);
       }
+    }
+  }
+  for(let i=0;i<=16;i++){
+    const x=-half+i*BRIDGE.length/16;
+    for(const sign of [-1,1]){
+      const z=sign*(width-.052),y=height(x),thick=i%4===0?.082:.058;
+      box(bridge,thick,.69,thick,x,y+.108,z);
+      box(bridge,thick+.027,.03,thick+.027,x,y+.451,z,dark);
+      box(bridge,thick+.018,.045,thick+.018,x,y+.048,z,dark);
+      if(i%2===0)box(bridge,.102,.084,.056,x,y-.121,sign*(width+.026),dark);
     }
   }
   const foundations=buildBridgeFoundations();batchStatic(foundations);bridge.add(foundations);
-  // Timber bearing sills rest on pale masonry abutments at both ends.
-  for (const side of [-1, 1]) {
-    box(
-      bridge,
-      0.6,
-      0.22,
-      BRIDGE.width + 0.18,
-      side * half,
-      GROUND_Y - 0.12,
-      0,
-      dark,
-    );
-    box(
-      bridge,
-      0.9,
-      0.06,
-      BRIDGE.width,
-      side * (half + 0.38),
-      // The board top must clear the bank: coplanar surfaces flicker on orbit.
-      GROUND_Y - 0.015,
-      0,
-    );
+  for(const side of [-1,1]){
+    // A sill across the river-facing stone course, directly under the ribs.
+    const bearing=half-1.29;
+    box(bridge,.29,.145,BRIDGE.width+.24,side*bearing,height(bearing)-.352,0,dark);
+    box(bridge,.31,.043,BRIDGE.width+.27,side*bearing,height(bearing)-.287,0,wood);
+    const G=GROUND_Y;
+    for(let j=0;j<5;j++){
+      const a=half+j*.168,b=a+.168;
+      plank(side>0?a:-b,side>0?b:-a,G+.015,G+.015,.064,BRIDGE.width+.038*j);
+    }
+    for(const sign of [-1,1]){
+      // Splayed end panels take the rail down to a stout shoe in the bank.
+      const z=sign*(width-.052),end=side*(half+.746),toe=sign*(width+.071);
+      box(bridge,.142,.096,.15,end,G+.056,toe,dark);
+      box(bridge,.095,.367,.097,end,G+.204,toe);
+      box(bridge,.126,.041,.126,end,G+.395,toe,dark);
+      for(const rail of [.197,BRIDGE_RAIL_HEIGHT]){
+        beam(bridge,[side*half,G+rail,z],[end,G+rail*.82,toe],rail>.3?.03:.019);
+      }
+      beam(bridge,[side*half,G+.053,z],[end,G+.046,toe],.048);
+      beam(bridge,[side*half,G+.318,z],[end,G+.069,toe],.022);
+      // The curb continues over the first bearing, closing the open triangular ends.
+      const edge=sign*(width-.083);
+      for(let i=0;i<4;i++){
+        const x=side*(half-.16-i*.32);
+        const rise=height(x)-GROUND_Y;
+        if(rise>.072)box(bridge,.332,rise-.03,.104,x,GROUND_Y+(rise-.03)*.5,edge,dark);
+      }
+      // Short corbels tie the outer arch into the timber sill.
+      const head=bearing-.92;
+      beam(bridge,[side*bearing,height(bearing)-.304,z],[side*head,height(head)-.163,z],.064);
+      box(bridge,.134,.219,.128,side*bearing,height(bearing)-.19,z);
+    }
   }
   // Compacted-earth approaches: broken wheel wear, retaining one ground palette.
   // Interpretation informed by Song road traces at Shuntian Gate, not proof of
@@ -1128,8 +1036,8 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   }
   const vegetationLevels=[0,1,2].map(level=>{
     geometryDetail=level as DetailLevel;const plants=new THREE.Group();plants.name="vegetation-detail-"+level;
-    for (const {s,d,size,form} of FEATURE_TREES){
-      const p=scrollPoint(s,d),t=characterTree(plants,p.x,p.z,form,s,true);
+    for (const {s,d,size,form,crown} of FEATURE_TREES){
+      const p=scrollPoint(s,d),t=characterTree(plants,p.x,p.z,form,s,true,crown);
       t.scale.set(size*1.15,size*1.2,size*1.15);t.rotation.y=s*.31;
     }
     riversideNature(plants);batchStatic(plants);return plants;
@@ -1270,7 +1178,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   ];
   riderHorses.forEach(h=>h.group.name="riding-horse");
   const riders=riderHorses.map((h,i)=>{
-    const rider=addPerson(h.group,[0,2,10,4,7,0][i%6],"horse-rider");
+    const rider=addPerson(h.group,[3,10,3,10,3,10][i%6],"horse-rider");
     rider.group.scale.multiplyScalar(1/h.group.scale.x);return rider;
   });
   const drivers = carts.map((c,i)=>{
@@ -1290,9 +1198,9 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   shelterInk(group,[
     ...HALLS.map(h=>({...h,round:false})),
     ...MARKET.map(h=>({...h,width:1.35*h.size,depth:1.02*h.size,angle:0,round:true})),
-    ...FEATURE_TREES.map(h=>({...h,width:h.size*1.4,depth:h.size*.91,angle:0,round:true})),
+    ...FEATURE_TREES.map(h=>({...h,width:h.size*3.04,depth:h.size*2.34,angle:0,round:true,tree:true})),
   ]);
-  const contact=groundInk(group,[...people,...observers,...shoppers,...residents,...crossroadsPeople,...vendors]);
+  const contact=groundInk(group,[...people,...observers,...shoppers,...residents,...crossroadsPeople,...vendors,...carts,...riderHorses]);
   const oars=boats.map((boat,i)=>sweepOar(boat,BOATS[i].width,BOATS[i].length));
   const roofTeam=crew.filter(c=>c.boat===0&&c.station.role==="roof").sort((a,b)=>a.station.z-b.station.z);
   const tension=haulLine(boats[0],roofTeam.map(c=>c.rig));
@@ -1405,8 +1313,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       plantShown=preview?Math.min(plantDetail,1) as DetailLevel:plantDetail;
       vegetationLevels.forEach((g,i)=>g.visible=i===plantShown);
       carts.forEach((cart, i) => {
-        const pose = cartPose(i, time),
-          stride = pose.moving ? pose.traveled * 15 : time * 2.4;
+        const pose = cartPose(i,time);
         cart.group.position.copy(scrollPoint(pose.s, pose.d));
         cart.group.position.y = pose.y;
         cart.group.rotation.set(
@@ -1415,17 +1322,13 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
           Math.atan(pose.slope),
           "YXZ",
         );
-        cart.legs.forEach((leg, j) => {
-          leg.rotation.z =
-            Math.sin(stride + (j === 0 || j === 3 ? 0 : Math.PI)) *
-            (pose.moving ? 0.23 : pose.turning ? 0.12 : 0);
-        });
+        cart.animal?.pose(pose.traveled/cart.group.scale.x,time,pose.moving);
         cart.wheels.forEach((wheel, j) => {
           wheel.rotation.z =
-            -pose.traveled / (0.7 * 0.29) +
+            -pose.traveled / (cart.group.scale.x * 0.315) +
             (pose.turning ? (pose.angle - CARTS[i].angle) * (j ? 1 : -1) : 0);
         });
-        cart.head.position.y = Math.sin(stride) * 0.012;
+
       });
       people.forEach((p, i) =>
         animatePerson(p, i, time, walkPose(i, time, seed)),
@@ -1486,17 +1389,24 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
         // Seat the hips at the cart/saddle height instead of putting the feet
         // on the seat, which made the taller drivers float above the vehicle.
         const parentScale=carts[i].group.scale.y;
-        const seatHeight=(kind==="pack-horse"?.9*1.6:.52)*parentScale;
+        const seatHeight=.52*parentScale;
         const localHeight=kind==="handcart"||kind==="pack-horse"?0:(seatHeight-.22*PERSON_SCALE)/parentScale;
-        p.group.position.set(kind==="handcart"?.5:kind==="pack-horse"?1.9:-.42,localHeight+idle.breath,0);
+        p.group.position.set(kind==="handcart"?1.097:kind==="pack-horse"?2.03:-.416,localHeight+idle.breath,0);
         const walking=kind==="handcart"||kind==="pack-horse",stride=walking?Math.sin(cartPose(i,time).traveled*15+i)*.32:0;
         p.left.rotation.x=walking?stride:-.8;p.right.rotation.x=walking?-stride:-.8;
-        p.leftArm.rotation.x=walking?-.5:-.35;p.rightArm.rotation.x=walking?-.5:-.35;
+        p.leftArm.rotation.x=kind==="pack-horse"?.74:walking?.28:-.73;
+        p.rightArm.rotation.x=walking?.28:-.73;
+        if(!walking){
+          p.left.rotation.x=p.right.rotation.x=-1.42;
+          p.group.userData.bones["left-shin"].rotation.x=1.2;
+          p.group.userData.bones["right-shin"].rotation.x=1.2;
+        }
         p.group.rotation.set(
           idle.lean,
           Math.PI / 2 + idle.look,
           idle.lean * 0.5,
         );
+        carts[i].reins(p);
       });
       boats.forEach((vessel, i) => {
         const pose = boatPose(i, time);
@@ -1584,24 +1494,28 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
           pose=(road??street)!,
           heading=pose.angle,
           moving=pose.moving,
-          stride=road?road.traveled*13:street!.stride*.9;
+          distance=road?road.traveled:street!.stride/15,
+          stride=distance/RIDING_HORSE_SCALE/.87*2*Math.PI;
         // Centre the horse on its footprint.
-        const back=RIDING_HORSE_CENTRE*RIDING_HORSE_SCALE;
+        const pitch=road?Math.atan(road.slope):0;
+        const back=RIDING_HORSE_CENTRE*RIDING_HORSE_SCALE*Math.cos(pitch);
         horse.group.position.copy(scrollPoint(pose.s-Math.cos(heading)*back,pose.d-Math.sin(heading)*back));
-        horse.group.position.y=pose.y;
-        horse.group.rotation.set(0,REFERENCE_AZIMUTH-heading,road?Math.atan(road.slope):0,"YXZ");
-        horse.legs.forEach((leg,j)=>{leg.rotation.z=moving?Math.sin(stride+(j===0||j===3?0:Math.PI))*.26:0;});
-        horse.head.position.y=moving?Math.sin(stride*2)*.015:0;
+        horse.group.position.y=pose.y-back*Math.tan(pitch);
+        horse.group.rotation.set(0,REFERENCE_AZIMUTH-heading,pitch,"YXZ");
+        horse.animal!.pose(distance/RIDING_HORSE_SCALE,time,moving);
         const p=riders[i],idle=idleMotion(i+600,time,seed);
         // Hips on the saddle, legs astride the barrel, hands forward on the reins.
-        const hip=.265*PERSON_SCALE/RIDING_HORSE_SCALE;
-        p.group.position.set(.6,1.43-hip+(moving?Math.abs(Math.sin(stride))*.02:0)+idle.breath,0);
+        const hip=.265*p.group.scale.y;
+        p.group.position.set(.591,1.39-hip+(moving?Math.abs(Math.sin(stride))*.02:0)+idle.breath,0);
         p.group.rotation.set(idle.lean*.5,Math.PI/2+idle.look*.6,0);
-        p.torso.rotation.set(moving?.05:0,0,0);
-        p.left.rotation.set(-.42,0,-.36);p.right.rotation.set(-.42,0,.36);
-        p.leftArm.rotation.set(-.62,0,0);p.rightArm.rotation.set(-.62,0,0);
-        p.leftElbow.rotation.x=-.5;p.rightElbow.rotation.x=-.5;
+        p.torso.rotation.set((moving?.108+.028*Math.sin(stride*2):.02)-pitch*.68,0,moving?.035*Math.cos(stride):0);
+        p.left.rotation.set(-.43,0,-.39);p.right.rotation.set(-.43,0,.39);
+        p.group.userData.bones["left-shin"].rotation.x=.81;
+        p.group.userData.bones["right-shin"].rotation.x=.81;
+        p.leftArm.rotation.set(-.48,0,0);p.rightArm.rotation.set(-.46,0,0);
+        p.leftElbow.rotation.x=-.43;p.rightElbow.rotation.x=-.45;
         p.head.rotation.set(0,idle.look,0);
+        horse.reins(p);
       });
       const top=new THREE.Vector3(0,mainRig.userData.mastHeight,0);
       mainMast.updateWorldMatrix(true,false);

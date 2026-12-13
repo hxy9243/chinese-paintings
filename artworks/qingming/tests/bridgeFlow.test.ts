@@ -4,7 +4,7 @@ import { BRIDGE, bridgeHeight, bridgePoint } from "../src/passageLayout";
 import { BRIDGE_WALKERS, walkPose } from "../src/passageLife";
 import { paintMaterial } from "../src/paintMaterial";
 import { setScenePalette, paletteAmount } from "../src/scenePalette";
-import { ROAD_SEGMENTS, ROAD_TERMINI } from "../src/roadSurface";
+import { CROSSROADS_ROUTES, ROAD_SEGMENTS, ROAD_TERMINI } from "../src/roadSurface";
 import { segmentDistance } from "../src/passageSpace";
 const local = streetCoordinates;
 describe("full-span bridge flow and connected mud roads", () => {
@@ -72,6 +72,20 @@ describe("full-span bridge flow and connected mud roads", () => {
     expect(water.uniforms.bank.value).toBe(0);
     bank.dispose();
     water.dispose();
+  });
+  it("continues the western street across the gap between the stalls and the cart lane", () => {
+    const [s, d] = CROSSROADS_ROUTES[0].at(-1)!;
+    for (let i = 0; i <= 24; i++) {
+      const point = { s: s + (BRIDGE.center.s - s) * i / 24, d };
+      const inset = Math.max(...ROAD_SEGMENTS.map(r => r.width - segmentDistance(point, r)));
+      expect(inset).toBeGreaterThan(0.8);
+    }
+    const earth = paintMaterial(0xb09a6d, true, true);
+    const timber = paintMaterial(0x9f814f);
+    expect(earth.uniforms.roadSegments.value).toHaveLength(ROAD_SEGMENTS.length);
+    expect(timber.uniforms.roadSegments).toBeUndefined();
+    earth.dispose();
+    timber.dispose();
   });
   it("switches shared material uniforms without rebuilding geometry and restores original pigments", () => {
     const roof = paintMaterial(0x786746),

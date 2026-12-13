@@ -30,7 +30,7 @@ const windowed = (t: number, a: number, b: number, c: number, d: number) =>
 
 // Solve the sleeve and forearm in torso coordinates. The elbow pole points down
 // and a little outward. No scaling or stretching when the target moves away.
-function reach(
+export function reach(
   p: Rig,
   right: boolean,
   world: T.Vector3,
@@ -67,7 +67,7 @@ function reach(
   arm.quaternion.slerp(upper, amount);
   fore.quaternion.slerp(lower, amount);
 }
-export function palm(p: Rig, right: boolean) {
+export function palm(p: Pick<Rig, "group">, right: boolean) {
   const book = ["merchant", "shopkeeper", "scholar"].includes(
     p.group.userData.figureType,
   );
@@ -251,7 +251,7 @@ export function haulLine(owner: T.Object3D, stations: Rig[]) {
 }
 
 // Damp contact marks taper like strokes on silk. One draw call for the street.
-export function groundInk(parent: T.Group, people: Rig[]) {
+export function groundInk(parent: T.Group, people: Pick<Rig, "group">[]) {
   const geometry = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(
     new Float32Array(18 * people.length),
@@ -294,16 +294,43 @@ export function groundInk(parent: T.Group, people: Rig[]) {
     s = Math.sin(REFERENCE_AZIMUTH);
   return () =>
     people.forEach(({ group: g }, i) => {
-      const { x, z } = g.position;
+      const vehicle = g.userData.trafficKind;
+      const along = vehicle
+        ? new T.Vector3(
+            vehicle === "handcart"
+              ? -0.85
+              : vehicle === "riding-horse" || vehicle === "pack-horse"
+                ? 0.62
+                : 0.836,
+            0,
+            0,
+          )
+            .multiply(g.scale)
+            .applyQuaternion(g.quaternion)
+        : null;
+      const x = g.position.x + (along?.x ?? 0),
+        z = g.position.z + (along?.z ?? 0);
       const b = bridgeCoordinates({ s: c * x - s * z, d: s * x + c * z });
       corners.forEach(([u, v], j) => {
-        const dx = 0.064 + 0.225 * u,
-          dz = -0.036 + 0.098 * v;
+        const dx = along
+            ? along.x * 1.28 * u - along.z * 0.57 * v
+            : 0.064 + 0.225 * u,
+          dz = along
+            ? along.z * 1.28 * u + along.x * 0.57 * v
+            : -0.036 + 0.098 * v;
         const h =
           Math.abs(b.cross) < 1.65
             ? bridgeHeight(b.along - (dx * s + dz * c))
             : GROUND_Y;
-        pos.setXYZ(6 * i + j, x + dx, h + 0.013, z + dz);
+        pos.setXYZ(
+          6 * i + j,
+          x + dx,
+          h +
+            (Math.abs(b.along) > 6.5 && Math.abs(b.along) < 7.83
+              ? 0.026
+              : 0.013),
+          z + dz,
+        );
       });
       if (i === people.length - 1) pos.needsUpdate = true;
     });
@@ -320,6 +347,7 @@ export function shelterInk(
     width: number;
     depth: number;
     round: boolean;
+    tree?: boolean;
   }[],
 ) {
   const positions: number[] = [],
@@ -346,7 +374,7 @@ export function shelterInk(
         origin.z - x * sn + z * cs,
       );
       uv.push(u, v);
-      round.push(+site.round);
+      round.push(site.tree ? 2 : +site.round);
     }
   }
   const geometry = new T.BufferGeometry();
@@ -361,9 +389,13 @@ export function shelterInk(
     void main(){q=uv;point=position;curve=roundness;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec3 point;varying vec2 q;varying float curve;uniform vec3 paletteInk;
     ${paintingBoundaryShader}
-    void main(){float r=mix(max(abs(q.x),abs(q.y)),length(q),curve);
+    void main(){float r=mix(max(abs(q.x),abs(q.y)),length(q),min(1.,curve));
     float bleed=.016*sin(point.x*22.)+.021*sin(point.z*12.+point.x*3.);
-    float dark=1.-smoothstep(.44-.32*curve,1.,r+bleed);
+    float dark=1.-smoothstep(.44-.32*min(1.,curve),1.,r+bleed);
+    if(curve>1.5){
+      float dappling=.5+.24*sin(13.*point.x+8.*point.z)+.18*cos(23.*point.z+7.*point.x);
+      dark=dark*(.43+.62*dappling)+.42*(1.-smoothstep(.03,.31,r));
+    }
     gl_FragColor=vec4(paletteInk,.32*dark*paintingEdgeAlpha(point));
     #include <colorspace_fragment>
     }`,

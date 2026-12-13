@@ -67,11 +67,16 @@ export const BANK_LANE_RUNS: PassagePoint[][] = (
   if (run.length) runs.push(run);
   return runs.filter((r) => r.length > 1).map((r) => simplify(r, 0.05));
 });
+// Continue the painted cross street through the market into the main
+// approach. The walkers turn back at the stalls, short of this junction.
+const paintedCrossroads = CROSSROADS_ROUTES.map((route, r) =>
+  route.map(([s, d], i) => [r === 0 && i === route.length - 1 ? BRIDGE.center.s : s, d]),
+);
 export const ROAD_TERMINI = [
   bridgePoint(-40),
   bridgePoint(40),
   ...BANK_LANE_RUNS.flatMap((run) => [run[0], run.at(-1)!]),
-  ...CROSSROADS_ROUTES.flatMap((route) =>
+  ...paintedCrossroads.flatMap((route) =>
     [route[0], route.at(-1)!].map(([s, d]) => ({ s, d })),
   ),
 ];
@@ -80,7 +85,7 @@ export const ROAD_SEGMENTS = [
   ...BANK_LANE_RUNS.flatMap((run) =>
     run.slice(1).map((b, i) => ({ a: run[i], b, width: BANK_LANE_HALF_WIDTH })),
   ),
-  ...CROSSROADS_ROUTES.flatMap((route, r) =>
+  ...paintedCrossroads.flatMap((route, r) =>
     route.slice(1).map(([s, d], i) => ({
       a: { s: route[i][0], d: route[i][1] },
       b: { s, d },
@@ -96,24 +101,74 @@ export const roadUniforms = {
   },
   roadWidths: { value: ROAD_SEGMENTS.map((r) => r.width) },
 };
-// Trodden earth in the painting is barely set apart from the ground: a soft,
-// slightly paler wash whose edge wanders and feathers out over about a unit,
-// with patchy wear along its length rather than a uniform band.
+// Measure each route once in scroll coordinates. Keep the closest cart
+// centreline separate from the union of the shoulders at junctions.
 export const roadShader = `
  uniform vec4 roadSegments[${ROAD_SEGMENTS.length}];
  uniform float roadWidths[${ROAD_SEGMENTS.length}];
- float wornRoad(vec2 p){
-  float signedDistance=100.;
+
+ vec3 wornRoad(vec2 p, vec3 yard, vec3 clay, vec3 ink, float colorAmount) {
+  float edge=100., width=1., wheel=100.;
+  vec2 wander=.13*vec2(noise(vec3(p*.64,1.3)),noise(vec3(p*.72,7.1)))-.065;
   for(int i=0;i<${ROAD_SEGMENTS.length};i++){
-   vec2 a=roadSegments[i].xy,b=roadSegments[i].zw,delta=b-a;
-   float t=clamp(dot(p-a,delta)/dot(delta,delta),0.,1.);
-   signedDistance=min(signedDistance,length(p-a-delta*t)-roadWidths[i]);
+   vec2 a=roadSegments[i].xy,delta=roadSegments[i].zw-a;
+   float t=clamp(dot(p-a,delta)/max(dot(delta,delta),.000001),0.,1.);
+   float radius=length(p-a-delta*t), w=roadWidths[i];
+   if(radius-w<edge){edge=radius-w;width=w;}
+   if(w>.8){
+    vec2 swung=p-a+wander;
+    float f=clamp(dot(swung,delta)/max(dot(delta,delta),.000001),0.,1.);
+    wheel=min(wheel,abs(length(swung-delta*f)-.159));
+   }
   }
-  if(signedDistance>1.4)return 0.;
-  float drift=(noise(vec3(p*.45,1.))-.5)*.75+(noise(vec3(p*1.9,2.))-.5)*.32+(noise(vec3(p*7.,3.))-.5)*.09;
-  float body=1.-smoothstep(-.55,.75,signedDistance+drift);
-  float wear=.55+.45*smoothstep(.2,.8,noise(vec3(p*.8,7.)));
-  float scuff=.85+.15*noise(vec3(p*4.3,11.));
-  return body*wear*scuff;
+  // Broad blooms of earth and a dry, broken mineral grain. Fade the
+  // smallest marks as they reach pixel size to avoid shimmer on orbit.
+  float pixel=max(length(dFdx(p)),length(dFdy(p)));
+  float close=1.-smoothstep(.014,.095,pixel);
+  float loam=noise(vec3(p*.49,6.3));
+  float clods=noise(vec3(p*2.35,8.2));
+  vec2 tilted=mat2(.8,.6,-.6,.8)*p;
+  float grit=noise(vec3(tilted*13.7,2.8));
+  float mottling=(loam-.5)*.64+(clods-.5)*.29+(grit-.5)*.21*close;
+  float drift=(noise(vec3(p*.79,2.4))-.5)*.74+(clods-.5)*.37+(grit-.5)*.13;
+  float shoulder=edge+drift*min(1.,width);
+  float softness=mix(.33,.63,clamp(width-.4,0.,1.))+.25*(loam-.5);
+  float road=1.-smoothstep(-softness,softness+.12,shoulder);
+  float fringe=1.-smoothstep(.04,softness+.39,abs(shoulder));
+  float scuffs=noise(vec3(p*vec2(3.2,7.5),3.9));
+  float growth=smoothstep(.46,.8,loam*.57+clods*.31+grit*.12);
+  vec3 weeds=mix(yard*.69,vec3(.239,.27,.126),colorAmount);
+  vec3 soil=mix(yard, weeds, (.11+.47*growth)*(1.-road));
+  soil*=.935+mottling*.74;
+  // Drier dust along the travelled centre, a darker damp lip where
+  // material is pushed out. Preserve a broad wash through intersections.
+  vec3 packedEarth=clay*(.98+mottling*.55+(scuffs-.5)*.17);
+  packedEarth=mix(packedEarth,ink,.19*fringe*(.34+.87*clods));
+  vec3 earth=mix(soil,packedEarth,road);
+  earth*=1.-fringe*(.045+.14*growth);
+  // Cart axles are 0.317 units wide. Break the grooves where dry dust
+  // covers them and soften their widths at glancing camera angles.
+  float rut=abs(wheel-.017*(clods-.5));
+  float groove=1.-smoothstep(.004,.03+min(.068,pixel*.53),rut);
+  float wheelWear=smoothstep(.39,.76,clods*.7+loam*.3+.23*(grit-.5));
+  earth*=1.-groove*wheelWear*(.075+.265*close);
+  float gravel=smoothstep(.745,.94,grit)*(.12+.25*fringe+.065*growth);
+  earth=mix(earth,ink,gravel*close);
+  // Clusters of tiny flints and dry chaff near the margins. Each mark
+  // has a warm upper face and a short contact shadow in the dirt.
+  vec2 q=tilted*vec2(5.9,8.3);
+  vec2 id=floor(q);
+  float seed=hash(vec3(id,3.1));
+  vec2 pebble=fract(q)-.5+.5*vec2(seed-.5,hash(vec3(id,6.))-.5);
+  pebble.x+=pebble.y*(2.*seed-1.);
+  float size=.063+.134*fract(seed*45.);
+  float aa=clamp(pixel*3.,.012,.15);
+  float bed=smoothstep(.5,.86,clods*.55+scuffs*.45);
+  float scatter=close*step(.38,seed)*(.06+bed+.47*fringe);
+  float rim=1.-smoothstep(size-aa,size+aa,length(pebble-vec2(.034,.054)));
+  float chip=1.-smoothstep(size-aa,size+aa,length(pebble));
+  earth=mix(earth,ink,.44*scatter*rim);
+  earth=mix(earth,mix(ink,vec3(.76,.645,.437),.22+seed*.76),.57*scatter*chip);
+  return earth;
  }
 `;
