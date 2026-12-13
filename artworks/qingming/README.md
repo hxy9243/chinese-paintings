@@ -2,7 +2,16 @@
 
 An interactive 3D ink study from Rainbow Bridge to the city gate in Zhang Zeduan’s **Along the River During the Qingming Festival**.
 
-**Fly-by** runs the 39-second Rainbow Bridge camera sequence in the live 3D scene. It crosses the market, looks upstream, then reveals the full scroll. Pause or seek with the transport. Drag, scroll, or press Escape to return to manual exploration.
+**Fly-by** starts the selected camera route. The button beside it lists four journeys. Select a route to play immediately. Pause, seek, or use the camera button to save a frame. Drag, scroll, or press Escape to return to manual exploration.
+
+| Route | Duration | Link |
+| --- | --- | --- |
+| Gate to Rainbow Bridge | 56 s | `?tour=passage` (default) |
+| Through the market | 25 s | `?tour=market` |
+| Follow a boat | 27 s | `?tour=boat` |
+| Rainbow Bridge | 39 s | `?tour=classic` |
+
+A direct link frames the opening shot and waits for Play. Both river shots use the moving vessel’s position at the current playback time, including after a seek.
 
 **Sound** plays a 72-second loop of original synthesized guzheng, river, footsteps and diffuse market ambience. There are no spoken lines in the loop. Starting a tour enables sound unless you muted it. The camera can run silently, and the soundtrack continues during manual exploration.
 

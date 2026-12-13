@@ -9,7 +9,7 @@ import {
   Rotate3D,
   Pause,
   Play,
-  ChevronDown, Volume2, VolumeX, X, Clapperboard,
+  ChevronDown, Volume2, VolumeX, X, Clapperboard, Ship, Store, Landmark, Route,
 } from "lucide-react";
 import {
   createBridgeStudy,
@@ -19,7 +19,7 @@ import {
   VIEW_ANGLE,
 } from "./bridgeStudy";
 import "./mock3d.css";
-import {flybyPose, tourDuration} from "./flyby";
+import {flybyPose, tours, tourStart, type TourId} from "./flyby";
 import { RenderDemand } from "./renderDemand";
 import { createInkFinish } from "./inkFinish";
 import { advanceSceneTime } from "./peopleMotion";
@@ -68,6 +68,12 @@ export default function Mock3D() {
     [scrollControlsOpen, setScrollControlsOpen] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState(false);
+  const [route,setRoute]=useState<TourId>(() => {
+    const id = new URLSearchParams(location.search).get("tour");
+    return id && Object.hasOwn(tours,id) ? id as TourId : "passage";
+  });
+  const activeRoute=useRef(route);
+  const tourPicker=useRef<HTMLDivElement>(null);
   const [tour,setTour]=useState<"off"|"playing"|"paused">("off");
   const [sound,setSound]=useState(false);
   const [soundError,setSoundError]=useState(false);
@@ -89,7 +95,12 @@ export default function Mock3D() {
     mutedByUser.current=sound;
     syncSound(!sound);
   }
-  function startTour(){
+  function startTour(id:TourId){
+    tourPicker.current?.hidePopover?.();
+    setPanel(false);
+    setScrollControlsOpen(false);
+    activeRoute.current=id;
+    setRoute(id);
     if(!sound&&!mutedByUser.current)syncSound(true);
     api.current?.tour(0,true);
   }
@@ -254,7 +265,7 @@ export default function Mock3D() {
     renderer.domElement.addEventListener("pointerdown",interrupt,true);
     renderer.domElement.addEventListener("wheel",interrupt,true);
     function applyShot(seconds:number){
-      const p=flybyPose(seconds,el.clientWidth/Math.max(1,el.clientHeight));
+      const p=flybyPose(seconds,el.clientWidth/Math.max(1,el.clientHeight),activeRoute.current);
       controls.target.copy(scrollPoint(p.s,p.depth));
       controls.target.y=p.height;
       camera.zoom=(camera.right-camera.left)/p.width;
@@ -262,7 +273,7 @@ export default function Mock3D() {
       camera.position.setFromSphericalCoords(110,THREE.MathUtils.degToRad(90-p.elevation),REFERENCE_AZIMUTH+THREE.MathUtils.degToRad(p.yaw)).add(controls.target);
       camera.lookAt(controls.target);
       if(progress.current)progress.current.value=String(seconds);
-      if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:39';
+      if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:'+tours[activeRoute.current].duration;
     }
     api.current = {
       snapshot(){
@@ -337,7 +348,11 @@ export default function Mock3D() {
     const requestedView=new URLSearchParams(location.search).get("view");
     const initialStop=SCROLL_STOPS.find(stop=>stop.id===requestedView);
     if(initialStop||requestedView==="whole")api.current.travel(initialStop);
-    study.update(0);
+    else if(new URLSearchParams(location.search).get("tour")===activeRoute.current){
+      applyShot(0);
+      animationTime=tourStart;
+    }
+    study.update(animationTime);
     let resumeSound=false;
     const resetFrameClock=()=>{
       last=performance.now();
@@ -354,17 +369,18 @@ export default function Mock3D() {
       frame=0;
       if(capture||document.hidden)return;
       const delta=(now-last)/1000;last=now;
+      const {duration:tourDuration,hold}=tours[activeRoute.current];
       if(tourTime!==null){
         if(running)tourTime=Math.min(tourDuration,tourTime+Math.min(.5,Math.max(0,delta)));
         applyShot(tourTime);
-        animationTime=11+tourTime;
+        animationTime=tourStart+tourTime;
       }else{
         animationTime=advanceSceneTime(animationTime,delta,pausedRef.current);
         controls.update();
       }
       const animated=tourTime!==null?running:!pausedRef.current;
       const plan=demand.takeFrame(now,animated,pending);
-      if(tourTime!==null && running && tourTime<34)plan.preview=true;
+      if(tourTime!==null && running && tourTime<tourDuration-hold)plan.preview=true;
       if(plan.draw){
         if(previewResolution!==plan.preview){
           previewResolution=plan.preview;
@@ -468,9 +484,26 @@ export default function Mock3D() {
           <a href="/" aria-label="画中行 · Gallery">清明小景</a> <span> / {t("LIVING INK", "立体水墨")}</span>
         </div>
         <div className="study-actions">
-          <button ref={flyButton} className="fly-start" disabled={!ready} onClick={startTour}>
-            <Clapperboard size={16}/>{t("Fly-by","飞览")}<span>39s</span>
-          </button>
+          <div className="fly-options">
+            <button ref={flyButton} className="fly-start" disabled={!ready}
+              title={tours[route][lang]} onClick={()=>startTour(route)}>
+              <Clapperboard size={16}/>{t("Fly-by","飞览")}<span>{tours[route].duration}s</span>
+            </button>
+            <button className="fly-choose" popoverTarget="tour-picker" disabled={!ready}
+              onClick={()=>{setPanel(false);setScrollControlsOpen(false);}}
+              aria-label={t("Choose fly-by","选择飞览路线")} title={t("Choose fly-by","选择飞览路线")}>
+              <ChevronDown size={16}/>
+            </button>
+            <div id="tour-picker" ref={tourPicker} popover="auto" role="group"
+              aria-label={t("Fly-by routes","飞览路线")}>
+              {(Object.keys(tours) as TourId[]).map(id=>{
+                const Icon={passage:Route,market:Store,boat:Ship,classic:Landmark}[id];
+                return <button key={id} aria-current={route===id} onClick={()=>startTour(id)}>
+                  <Icon size={16}/>{tours[id][lang]}<small>{tours[id].duration}s</small>
+                </button>;
+              })}
+            </div>
+          </div>
           {soundButton}
           {screenshot}
           <button className="panel-launch" aria-controls="settings" aria-expanded={panel} aria-label={t("Controls","设置")} onClick={()=>{setPanel(!panel);setScrollControlsOpen(false);}}>
@@ -540,9 +573,9 @@ export default function Mock3D() {
               onClick={()=>api.current?.tour(Number(progress.current?.value??0),tour!=="playing")}>
               {tour==="playing"?<Pause size={17}/>:<Play size={17}/>}
             </button>
-            <input type="range" min="0" max={tourDuration} step=".01" ref={progress} defaultValue={0}
+            <input type="range" min="0" max={tours[route].duration} step=".01" ref={progress} defaultValue={0}
               aria-label={t("Fly-by position","飞览进度")} onInput={e=>api.current?.tour(e.currentTarget.valueAsNumber,tour==="playing")}/>
-            <output ref={clock} aria-live="off">0:00 / 0:39</output>
+            <output ref={clock} aria-live="off">0:00 / 0:{tours[route].duration}</output>
             {soundButton}{screenshot}
             <button aria-label={t("Exit fly-by","退出飞览")} onClick={()=>api.current?.tour(null,false)}><X size={18}/></button>
           </div>}
