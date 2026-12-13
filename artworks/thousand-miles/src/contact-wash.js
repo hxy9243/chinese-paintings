@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {settlementSites} from './terrain.js';
+import {allSites} from './terrain.js';
 
 // Bake soft ink beneath rooted objects in ground coordinates once. This is
 // only the local contact tone, so it stays put as leaves and water move.
-const size=1536, span=384, left=-192, back=-250;
+const size=3072, span=768, left=-320, back=-250;
 export function contactMap(model){
  const pixels=new Uint8Array(size*size);
  function dab(x,z,rx,rz,opacity){
@@ -23,7 +23,7 @@ export function contactMap(model){
   dab(x,z,.33+h*.17,.27+h*.13,.68);
   dab(x+h*.18,z-h*.09,h*.84,h*.52,.36);
  }
- for(const [x,z] of settlementSites)dab(x,z,6.2,4.8,.88);
+ for(const [x,z] of allSites)dab(x,z,6.2,4.8,.88);
  for(const {x,z,radius:r=1} of model.rocks.records)dab(x,z,r*1.8,r*1.28,.65);
  for(const [x,,z] of model.bridge.group.userData.supports){
   dab(x,z,3,4.1,.25);

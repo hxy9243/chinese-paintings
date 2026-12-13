@@ -104,7 +104,7 @@ export function createFlock(material,seed){
   const count=7+Math.floor(r()*5),movie=seed===filmSeed&&index===0;
   const dir=movie?1:r()<.5?-1:1;
   flight=movie?{dir,...filmFlight}:{dir,speed:6.3+r()*1.35,height:44+7*r(),
-   depth:-42-25*r(),center:index===0?13+2*r():19+r()*4,drift:.55+r()*.37};
+   depth:-42-25*r(),center:index===0?13+2*r():16+r()*4,drift:.55+r()*.37};
   const ranks=[0,0];
   for(const [i,bird] of birds.entries()){
    bird.body.visible=i<count;
@@ -117,9 +117,11 @@ export function createFlock(material,seed){
  }
  function update(seconds){
   // No incremental simulation. Replaying a camera shot restores the exact pose.
-  const index=Math.floor(seconds/43);
+  // Keep the entire pass continuous across both extensions. Change formations
+  // only once even the trailing birds have flown beyond the wide camera.
+  const period=156,index=Math.floor((seconds+61)/period);
   if(index!==pass)arrange(index);
-  const u=seconds-index*43-flight.center;
+  const u=seconds-index*period-flight.center;
   const {dir,speed,height,depth,drift}=flight;
   const yaw=(dir<0?Math.PI:0)+dir*Math.atan2(drift,speed);
   const x=dir*(17+speed*u),z=depth-drift*u;
@@ -127,7 +129,8 @@ export function createFlock(material,seed){
    if(!b.body.visible)continue;
    const beat=seconds*b.rate*Math.PI*2+b.phase+.32*Math.sin(seconds*2.2+b.phase);
    const flap=THREE.MathUtils.smoothstep(Math.cos(seconds*1.09+b.rests),-.68,.02);
-   const rise=height+u*.15+.68*Math.sin(u*.57)+b.elevation+.22*Math.sin(seconds*.94+b.phase);
+   const climb=23*THREE.MathUtils.smoothstep(Math.abs(x),112,188);
+   const rise=height+climb+THREE.MathUtils.clamp(u,-17,22)*.15+.68*Math.sin(u*.57)+b.elevation+.22*Math.sin(seconds*.94+b.phase);
    b.body.position.set(x-dir*b.lag+.3*Math.sin(u+b.phase),rise-.071*flap*Math.sin(beat),z+b.offset+.22*Math.cos(.93*u+b.phase));
    b.body.rotation.set(.058*Math.sin(u*1.2+b.phase),yaw+.018*Math.sin(u+b.phase),.036+.021*flap*Math.sin(beat-.3),'YZX');
    for(const {arm,hand,side} of b.wings){

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {taperedTube,makeLeaf,makeLeafSpray} from './geometry.js';
 import {random} from './materials.js';
-import {terrainHeight,terrainInfo,peaks,leftEdge,rightEdge,nearestRoad,WATER,settlementSites,approachRoads} from './terrain.js';
+import {terrainHeight,terrainInfo,peaks,leftEdge,rightEdge,nearestRoad,WATER,allSites,approachRoads} from './terrain.js';
+import {section} from './cascade.js';
 import {mountainForms} from './mountain-shapes.js';
 import {groveTraces,referenceGround,shoreRegions} from './reference-composition.js';
 import {woodlandPatches} from './lowlands.js';
@@ -18,7 +19,7 @@ export function buildForest(m){
  // antler-like trees, airy broadleaf crowns, and fine drooping willow sprays.
  const familyCounts={bare:0,broadleaf:0,willow:0};
  const rGrove=random(610219),groves=[],rMountain=random(710155),montane=[],rLowland=random(100715);
- const nearSettlement=(x,z,margin)=>settlementSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<margin);
+ const nearSettlement=(x,z,margin)=>allSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<margin);
  // Intersect each hand-read root ray with the actual terrain. A ground-plane
  // placement would slide rows downhill when the land rises into a terrace.
  const rootAt=([px,py])=>{
@@ -55,7 +56,7 @@ export function buildForest(m){
  for(const field of mountainForms){
   if(field.h<10)continue;
   for(let j=1;j<field.nodes.length;j++){
-   const a=field.nodes[j-1],b=field.nodes[j],steps=Math.max(1,Math.floor(Math.hypot(b.x-a.x,b.z-a.z)/1.7));
+   const a=field.nodes[j-1],b=field.nodes[j],steps=Math.max(1,Math.floor(Math.hypot(b.x-a.x,b.z-a.z)/(field.blue===undefined?1.7:4.1)));
    for(let k=0;k<steps;k++){
     const t=(k+.22+rRidge()*.56)/steps;
     if(rRidge()<.30)continue;
@@ -146,14 +147,14 @@ export function buildForest(m){
  const gp=[],uv=[],idx=[];for(let k=0;k<5;k++){const a=k*2.399,b=gp.length/3;for(let j=0;j<=4;j++){const t=j/4;for(const s of [-1,1]){gp.push(Math.cos(a)*t*t*.24+Math.sin(a)*s*.035*(1-t),t,Math.sin(a)*t*t*.24-Math.cos(a)*s*.035*(1-t));uv.push(s*.5+.5,t);}}for(let j=0;j<4;j++){const q=b+j*2;idx.push(q,q+1,q+3,q,q+3,q+2);}}
  const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gp,3));gg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gg.setIndex(idx);gg.computeVertexNormals();
  for(let i=0;i<4700;i++){
-  const z=-245+r()*340,side=r()>.5?1:-1,x=side<0?leftEdge(z)-r()*8:rightEdge(z)+r()*9,y=terrainHeight(x,z);if(nearestRoad(x,z).distance<1.65||y>5.5||y<WATER+.04||settlementSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<5))continue;
+  const z=-245+r()*340,side=r()>.5?1:-1,x=side<0?leftEdge(z)-r()*8:rightEdge(z)+r()*9,y=terrainHeight(x,z);if(nearestRoad(x,z).distance<1.65||y>5.5||y<WATER+.04||allSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<5))continue;
   const h=.13+r()*.55;grass.push({position:new THREE.Vector3(x,y,z),scale:[.18+r()*.25,h,.2+r()*.2],rotation:[0,r()*6.28,0],color:new THREE.Color('#8fa97f'),anchor:[x,y,z,h]});
  }
  let mountainGrass=0;
  for(let i=0;i<7200;i++){
   const peak=peaks[Math.floor(rMountain()*Math.min(31,peaks.length))],x=peak[0]+(rMountain()-.5)*peak[3]*3.2,z=peak[1]+(rMountain()-.5)*peak[4]*3.2,y=terrainHeight(x,z);
   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
-  if(y<2.3||y>22||slope>.85||nearestRoad(x,z).distance<2.0||settlementSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<5))continue;
+  if(y<2.3||y>22||slope>.85||nearestRoad(x,z).distance<2.0||allSites.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<5))continue;
   const h=.09+rMountain()*.26;grass.push({position:new THREE.Vector3(x,y,z),scale:[.17+rMountain()*.20,h,.16+rMountain()*.17],rotation:[0,rMountain()*6.28,0],color:new THREE.Color('#77895c'),anchor:[x,y,z,h]});mountainGrass++;
  }
  // Short grasses emphasize the broken ridge line without hiding its profile.
@@ -208,13 +209,13 @@ export function buildRocks(m){
  // Broken scree fans with a dominant tilted slab and progressively smaller
  // stones. Walk the actual shoreline so these survive changes to the banks.
  const fan=random(31163);
- function outcrop(cx,cz,angle,radius,count){
+ function outcrop(cx,cz,angle,radius,count,ceiling=8){
   const sin=Math.sin(angle),cos=Math.cos(angle);
   for(let j=0;j<count;j++){
    const along=j===0?0:(fan()-.5)*radius*4,across=j===0?0:(fan()-.5)*radius*1.9;
    const x=cx+along*cos-across*sin,z=cz+along*sin+across*cos;
    const y=terrainHeight(x,z),s=j===0?radius:radius*(.13+.51*fan()**2);
-   if(y<-.54*s||y>8||nearestRoad(x,z).distance<s+1.25||settlementSites.some(([a,b])=>Math.hypot(x-a,z-b)<s+4.4))continue;
+   if(y<-.54*s||y>ceiling||nearestRoad(x,z).distance<s+1.25||allSites.some(([a,b])=>Math.hypot(x-a,z-b)<s+4.4))continue;
    if(z>42&&z<50&&x>-15&&x<58)continue;
    const height=s*(.52+fan()*.71);
    items.push({position:new THREE.Vector3(x,y+height*.21,z),scale:[s,height,s*(.52+fan()*.42)],rotation:[fan()*.28,-angle+fan()*.32,fan()*.6-.3]});
@@ -229,12 +230,25 @@ export function buildRocks(m){
   }
  }
  for(const [x,z,angle,s] of [
+  [-173,61,.16,1.6],[-194,56,.5,1.5],[-177,54,.11,1.1],[-151,61,-.5,1.27],
+  [149,37,.7,1.5],[172,43,.31,1.8],[181,42,.3,1.3],[199,45,-.61,1.6],
   [-122,39,.33,3.4],[-89,36,-.7,3.7],[-82,46,.5,2.9],[-78,29,-1,2.2],
   [-69,45,-.2,4.1],[-62,51,.62,3.5],[-53,56,-.3,2.5],[-42,55,.62,3.3],
   [-38,58,.2,2.3],[-26,57,-.4,2.6],[-21,59,.18,1.5],
   [57,47,-.15,1.7],[83,41,-.6,2.1],[90,38,.79,3.7],[96,49,.2,3.2],
   [101,53,.5,2.2],[112,44,-.5,3.2],[73,34,-.3,2.4],
  ])outcrop(x,z,angle,s,13);
+ // Combine broken ledges and tiny gravel bars along the two banks.
+ for(let z=-23;z<39;z+=.75+fan()*1.35){
+  const {center,width}=section(z);
+  for(const side of [-1,1]){
+   const radius=(z<6?1.08:.78)*(.4+fan()*.95);
+   outcrop(center+side*(width+radius*1.26),z,-.82,radius,5,26);
+  }
+ }
+ for(const [x,z,s] of [[-209,42,3.2],[-198,47,2.8],[-193,52,3.1],[-147,32,2.1],
+  [163,39,3.1],[172,41,3.6],[180,38,2.7],[198,24,2.6],[228,14,2.3],[212,9,2.1]])
+  outcrop(x,z,.3,s,14);
  const stone=new THREE.IcosahedronGeometry(1,2),pos=stone.attributes.position;
  for(let i=0;i<pos.count;i++){
   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);

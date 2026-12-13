@@ -10,13 +10,21 @@ python3 scripts/serve.py
 
 The viewer is self-contained: Three.js and its license are vendored. It needs HTTP rather than opening the HTML directly as a file. Node is only needed to reproduce captures and automated checks.
 
+## The extended handscroll · revision 15
+
+The opening view keeps the bridge composition. Select **Full scroll · 2×** for the entire 3558 × 801 composition, or **Western village** and **Eastern falls** to inspect each end at the original scale. Direct links use `?view=spread`, `?view=westScroll` and `?view=eastScroll`.
+
+The central 1779 × 801 image was aligned with the neighboring passages of [the tiled scan of 千里江山图](https://github.com/superdiaodiao/qianli-jiangshan-tu). Each extension contributes half the original width. The crest contours, shorelines, grove locations and courtyard groups were read from this scan. Depth, architecture, stream flow and hidden surfaces are interpretations. The scan is not loaded by the viewer.
+
+Edit the two sets of ridges, grove lines and court footprints in `src/scroll-wings.js`. The channel in `src/cascade.js` shapes the eastern terrain and supplies the stream surface. Run `node scripts/relief-check.mjs` and `node scripts/geese-check.mjs` from this directory to check the terrain and flight paths.
+
 ## Mist over the lake · revision 14
 
 Fog gathers over the lake and in the high saddles. Its density follows the distance through the air for every surface, including trees, buildings and water. The long blue island now has tapered ends and a lower, broken wash at the waterline. The flock crosses behind the pavilion at 6.7 scene units per second in the tour. The camera stays back far enough to include the hills while following it.
 
 ## Wild Geese at Dawn · revision 13
 
-**Fly-by · 30s** plays a five-shot flight to an original synthesized guzheng score. Press H for an unobstructed view. Pause or scrub using the transport, or press Escape to explore from the current camera position. In normal exploration a new flock of 7–11 birds crosses the lake every 43 seconds. The flight direction, wingbeats, glides, height and spacing vary between passes.
+**Fly-by · 30s** plays a five-shot flight to an original synthesized guzheng score. Press H for an unobstructed view. Pause or scrub using the transport, or press Escape to explore from the current camera position. In normal exploration a new flock of 7–11 birds crosses the lake every 156 seconds. The flight direction, wingbeats, glides, height and spacing vary between passes.
 
 The film uses a fixed seed so that the same nine birds stay in formation across the cut from the bridge to the tracking shot. All wing and body poses are functions of elapsed time in `src/geese.js`. Scene time drives the cameras in `src/geese-film.js`, so the tour works even when sound is muted or unavailable. The Sound button toggles the looping guzheng score during manual exploration and the tour. The source landscape remains fully navigable, including the earlier 20-second bridge approach.
 

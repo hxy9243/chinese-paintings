@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {MeshBasicMaterial,Vector3,Raycaster} from 'three';
 import {buildBridge} from '../src/architecture.js';
 import {buildRoads} from '../src/roads.js';
-import {buildTerrain,terrainHeight,ungradedTerrainHeight,nearestRoad,approachRoads,settlementSites,moorings} from '../src/terrain.js';
+import {buildTerrain,terrainHeight,ungradedTerrainHeight,nearestRoad,approachRoads,allSites,moorings,terrainBounds} from '../src/terrain.js';
 import {buildRockFields,sampleRock} from '../src/rock-form.js';
 
 const m=new MeshBasicMaterial();
@@ -12,11 +12,12 @@ for(const [name,attr] of Object.entries(terrain.geometry.attributes)){
 }
 for(const f of buildRockFields()){
  for(const node of f.nodes){
+  assert(node.x>terrainBounds.x0&&node.x<terrainBounds.x1&&node.z>terrainBounds.z0&&node.z<terrainBounds.z1,f.name+' beyond mesh');
   const h=sampleRock(f,node.x,node.z).height;
   assert(Math.abs(node.y-h)<1e-6,f.name+' shifted off its crest');
  }
 }
-for(const [x,z] of settlementSites){
+for(const [x,z] of allSites){
  assert(nearestRoad(x,z).distance>5,'Building intersects path');
  assert(terrainHeight(x,z)>0,'Building below water');
 }

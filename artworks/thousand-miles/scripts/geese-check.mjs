@@ -21,7 +21,7 @@ function pose(t){
 const first=pose(19.25);
 assert.equal(visible(19.25).length,9);
 assert.notDeepEqual(pose(19.4),first);
-assert.notDeepEqual(pose(19.25+43),first);
+assert.notDeepEqual(pose(19.25+156),first);
 assert.deepEqual(pose(19.25),first);
 flock.setSeed(123);assert.notDeepEqual(pose(19.25),first);
 flock.setSeed(filmSeed);assert.deepEqual(pose(19.25),first);
@@ -47,6 +47,21 @@ for(let i=0;i<duration*24;i++){
   const a=m.geometry.attributes.position;
   for(let j=0;j<a.count;j++)bounds.expandByPoint(point.fromBufferAttribute(a,j).applyMatrix4(m.matrixWorld).project(camera));
  });
+}
+// On the extended scroll, every bird must clear the side ridges and
+// leave the panorama before its formation resets.
+camera.position.set(0,58,220);camera.lookAt(0,29,-105);
+camera.aspect=3558/801;camera.fov=32;
+camera.updateProjectionMatrix();camera.updateMatrixWorld();
+for(const seed of [filmSeed,123,54321]){
+ flock.setSeed(seed);
+ for(let i=-244;i<380;i++){
+  for(const bird of visible(i/4)){
+   const {x,y,z}=bird.position;
+   assert(y>terrainHeight(x,z)+2,'Flock crosses a ridge');
+   if(i===-244||i===379)assert(Math.abs(point.copy(bird.position).project(camera).x)>1.01,'Visible formation reset');
+  }
+ }
 }
 assert(separation>2.35,'Wing overlap');
 assert(clearance>2,'Flock hits ground');

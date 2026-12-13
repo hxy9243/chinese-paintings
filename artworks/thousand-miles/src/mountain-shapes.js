@@ -1,5 +1,6 @@
 // Hand-read crest landmarks in the unchanged 1779 x 801 source photograph.
 // They define editable 3D ridge geometry, not image cards or a projected texture.
+import {flankingPeaks} from './scroll-wings.js';
 const specs=[
  ['left remote',-200,40,24,[[0,334],[20,300],[37,246],[55,253],[72,301],[89,345]],3],
  ['left tall diagonal',-45,52,27,[[165,439],[208,414],[239,376],[284,362],[307,331],[331,323],[350,340],[365,380],[382,399]],5],
@@ -35,6 +36,7 @@ const specs=[
  // The high eastern mass has a lower spur in front of its saddle.
  ['eastern tower spur',-213,37,21,[[1632,336],[1654,299],[1671,263],[1693,237],[1708,224],[1722,233],[1736,252],[1759,307],[1779,331]],4],
  ['eastern pass',-202,26,19,[[1505,366],[1534,348],[1561,334],[1582,331],[1605,317],[1616,320],[1642,343],[1656,362]],3],
+ ...flankingPeaks,
 ];
 const aspect=1779/801,tan=Math.tan(32*Math.PI/360),length=Math.hypot(29,325),upY=325/length,upZ=-29/length,forwardY=-29/length,forwardZ=-325/length;
 // Visible feet read separately from the crest. A crest-only fit left the
@@ -71,10 +73,10 @@ export function referenceToWorld([px,py],z){
  const sx=(px/1779*2-1)*aspect*tan,sy=(1-py/801*2)*tan,dy=forwardY+sy*upY,dz=forwardZ+sy*upZ,t=(z-220)/dz;
  return{x:t*sx,y:58+t*dy+1.65,z};
 }
-export const mountainForms=specs.map(([name,z,front,back,trace,folds,offshore=false],i)=>{
+export const mountainForms=specs.map(([name,z,front,back,trace,folds,offshore=false,blue],i)=>{
  const previousDepth=z,foot=mountainFeet[name];
  if(foot)z=referenceGroundDepth(foot[1])-front;
- const nodes=trace.map((p,j)=>referenceToWorld(p,z+front*(.09*Math.sin(j/(trace.length-1)*Math.PI+i*.7)+.20*(j/(trace.length-1)-.5)*Math.sin(i*1.71)))),minX=Math.min(...nodes.map(p=>p.x)),maxX=Math.max(...nodes.map(p=>p.x)),h=Math.max(...nodes.map(p=>p.y));
- return{name,z,previousDepth,foot:foot||null,front,back,trace,nodes,folds,offshore,i,x:(minX+maxX)/2,h,wx:(maxX-minX)/2+2,wz:Math.max(front,back)};
+ const nodes=trace.map((p,j)=>referenceToWorld(p,blue!==undefined?z:z+front*(.09*Math.sin(j/(trace.length-1)*Math.PI+i*.7)+.20*(j/(trace.length-1)-.5)*Math.sin(i*1.71)))),minX=Math.min(...nodes.map(p=>p.x)),maxX=Math.max(...nodes.map(p=>p.x)),h=Math.max(...nodes.map(p=>p.y));
+ return{name,z,blue,previousDepth,foot:foot||null,front,back,trace,nodes,folds,offshore,i,x:(minX+maxX)/2,h,wx:(maxX-minX)/2+2,wz:Math.max(front,back)};
 });
 export const peaks=mountainForms.map(f=>[f.x,f.z,f.h,f.wx,f.wz]);

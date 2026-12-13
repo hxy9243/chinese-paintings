@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {naturalPalette} from './natural-palette.js';
 import {createMaterials} from './materials.js';
 import {buildTerrain,terrainHeight,settlementSites,moorings,peaks,terrainBounds} from './terrain.js';
+import {outerHouses} from './scroll-wings.js';
+import {cascade} from './cascade.js';
 import {foothills} from './lowlands.js';
 import {buildForest,buildRocks} from './forest.js';
 import {buildRoads} from './roads.js';
@@ -15,6 +17,9 @@ export function buildLandscape({flockSeed=filmSeed}={}){
  const bridge=buildBridge(materials);root.add(bridge.group);
  const sizes=[[.85,.1],[.72,-.15],[.75,.15],[.78,.2],[.65,.15],[.80,-.25],[.75,-.2],[.68,-.2]];
  const sites=sizes.map(([scale,angle],i)=>[...settlementSites[i],scale,angle]);
+ for(const [x,z,,scale,yaw] of outerHouses)sites.push([x,z,scale,yaw]);
+ materials.brook=new THREE.MeshStandardMaterial({color:'#72b8b4',roughness:.5,side:THREE.DoubleSide});
+ land.mountains.add(cascade(materials.brook,terrainHeight));
  const [ox,oz]=settlementSites.at(-1);
  const villages=new THREE.Group();villages.name='Shore settlements and terraces';
  const roads=buildRoads(materials);villages.add(roads.group);
@@ -33,7 +38,7 @@ export function buildLandscape({flockSeed=filmSeed}={}){
  const flock=createFlock(materials.goose,flockSeed);
  root.add(flock.group);
  const saved=new Map();root.traverse(o=>{if(o.isMesh)saved.set(o,o.material);});
- const model={root,flock,materials,forest,rocks,roads,bridge,pavilion:bridge.hall,boat:boats.children[0],villages,mountains:land.mountains,water:land.water,backgroundMountains:land.background,saved,height:(x,z)=>Math.max(terrainHeight(x,z),land.background.height(x,z),bridge.ground(x,z)),stats:{...forest.counts,roads:roads.records.length,mountainMasses:peaks.length,lowlandFoothills:foothills.length,terrainBounds,rocks:rocks.records.length,terrainVertices:land.terrain.geometry.attributes.position.count,sourceProjectionPlanes:0,seed:610152,backgroundMountainLayers:land.background.records.length,bridgeLength:bridge.group.userData.length,bridgeSupports:bridge.group.userData.supportCount,shoreBuildings:sites.length+1,revision:'blue-green-14-air'}};
+ const model={root,flock,materials,forest,rocks,roads,bridge,pavilion:bridge.hall,boat:boats.children[0],villages,mountains:land.mountains,water:land.water,backgroundMountains:land.background,saved,height:(x,z)=>Math.max(terrainHeight(x,z),land.background.height(x,z),bridge.ground(x,z)),stats:{...forest.counts,roads:roads.records.length,mountainMasses:peaks.length,lowlandFoothills:foothills.length,terrainBounds,rocks:rocks.records.length,terrainVertices:land.terrain.geometry.attributes.position.count,sourceProjectionPlanes:0,seed:610152,backgroundMountainLayers:land.background.records.length,bridgeLength:bridge.group.userData.length,bridgeSupports:bridge.group.userData.supportCount,shoreBuildings:sites.length+1,revision:'blue-green-15-scroll'}};
  return model;
 }
 export function addAtmosphere(scene){

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {outerHouses} from './scroll-wings.js';
+import {ravine} from './cascade.js';
 import {naturalPalette} from './natural-palette.js';
 import {buildRockFields,sampleRock,reliefNoise} from './rock-form.js';
 export const WATER=0;
@@ -18,7 +20,14 @@ export function riverCenter(z){return (leftEdge(z)+rightEdge(z))/2;}
 export function riverWidth(z){return (rightEdge(z)-leftEdge(z))/2;}
 export const shoreGLSL=shoreDistanceGLSL;
 export const bridgeBanks={left:[leftEdge(45)-1.5,2.30,45],right:[rightEdge(46)+1.5,2.30,46]};
-const peakFields=buildRockFields();
+// Limit relief sampling to the nearby depth band of each terrain row.
+const rows=new Map();
+for(const field of buildRockFields()){
+ for(let band=Math.floor((field.z-field.wz*1.3)/12);band<=Math.floor((field.z+field.wz*1.3)/12);band++){
+  if(!rows.has(band))rows.set(band,[]);
+  rows.get(band).push(field);
+ }
+}
 function rawTerrainInfo(x,z){
  const d=bankDistance(x,z),shore=smoothstep(-3.5,3.5,d);
  const chips=reliefNoise(x*.48,z*.48),beds=reliefNoise(x*.11,z*.17);
@@ -26,8 +35,8 @@ function rawTerrainInfo(x,z){
  let h=-1.3+shore*(2.6+fine+.18*Math.sin(x*.14+z*.08)),rel=0,mh=0,runner=0,fold=0,rock=[0,0,0,0];
  const relief=(lowlandRelief(x,z)*.57+spurHeight(x+beds*1.5,z+chips)*(.91+.18*beds+.11*chips))*smoothstep(.2,11,d),lowHill=-1.3+shore*(2.6+relief+fine*.5);
  if(lowHill>h){h=lowHill;rel=.08+Math.min(.39,relief*.043);}
- for(const field of peakFields){
-  if(Math.abs(x-field.x)>field.wx*2.7||Math.abs(z-field.z)>field.wz*2.7)continue;
+ for(const field of rows.get(Math.floor(z/12))??[]){
+  if(Math.abs(x-field.x)>field.wx*2.7+(field.blue===undefined?0:field.wz*1.6)||Math.abs(z-field.z)>field.wz*2.7)continue;
   const info=sampleRock(field,x,z),v=info.height;
   if(v>mh){runner=mh;mh=v;rel=info.relative;fold=info.kind>0?.35:0;rock=[info.seam,info.cross,info.seed,[0,16,31,32].includes(field.i)?-1:info.kind];}else runner=Math.max(runner,v);
  }
@@ -35,14 +44,26 @@ function rawTerrainInfo(x,z){
 
  // The extended apron finishes underwater, beyond the flight, rather than
  // exposing a vertical rectangular wall at the old foreground boundary.
- const rim=smoothstep(-378,-343+5*Math.sin(z*.043),x)*(1-smoothstep(354+5*Math.sin(z*.039),388,x))*(1-smoothstep(282+9*Math.sin(x*.035),331,z))*smoothstep(-359,-341,z);
- h=THREE.MathUtils.lerp(-5,h,rim);
+ const rim=smoothstep(-563,-530+5*Math.sin(z*.043),x)*(1-smoothstep(542+5*Math.sin(z*.039),574,x))*(1-smoothstep(282+9*Math.sin(x*.035),331,z))*smoothstep(-359,-341,z);
+ h=THREE.MathUtils.lerp(-5,ravine(x,z,h),rim);
  return{height:h,relative:rel,shore:Math.max(0,1-Math.abs(d)/10),fold,rock};
 }
 export const moorings=[[41,48,.12],[34,51,-.22]];
 export const settlementSites=[[-119,-16],[-111,-9],[-100,-10],[-36,18],[-39,6],[94,-16],[111,-11],[119,14],[-50,-9]];
+export const allSites=[...settlementSites,...outerHouses];
 const plateaus=settlementSites.map(([x,z])=>({x,z,y:Math.min(rawTerrainInfo(x,z).height+.10,bankDistance(x,z)<13?5.6:12)}));
-function ungradedInfo(x,z){const info=rawTerrainInfo(x,z);for(const p of plateaus){const d=Math.hypot(x-p.x,z-p.z),blend=1-smoothstep(4.6,8.2,d);info.height=THREE.MathUtils.lerp(info.height,p.y,blend);info.relative*=1-blend*.82;info.fold*=1-blend;}return info;}
+for(const [x,z,y,s] of outerHouses)plateaus.push({x,z,y,radius:5.6*s+.6});
+function ungradedInfo(x,z){
+ const info=rawTerrainInfo(x,z);
+ for(const p of plateaus){
+  if(Math.abs(x-p.x)>13||Math.abs(z-p.z)>13)continue;
+  const radius=p.radius??4.6;
+  const blend=1-smoothstep(radius,p.radius?radius+6:8.2,Math.hypot(x-p.x,z-p.z));
+  info.height=THREE.MathUtils.lerp(info.height,p.y,blend);
+  info.relative*=1-blend*.82;info.fold*=1-blend;
+ }
+ return info;
+}
 export const ungradedTerrainHeight=(x,z)=>ungradedInfo(x,z).height;
 // Authored [x, height, z] stations follow the shoulders of the terrain.
 // Each route is one continuous curve, from a tangent at the bridge deck
@@ -101,7 +122,7 @@ export function terrainInfo(x,z){
 }
 // Finer samples reduce stair steps on the narrow rock shoulders. All roots
 // and brush ribbons interpolate the triangles from this same grid.
-export const terrainBounds={nx:870,nz:765,x0:-300-610/460*60,x1:310+610/460*60,z0:-360,z1:-360+490/360*510};
+export const terrainBounds={nx:1290,nz:765,x0:-379.5652173913044-210*769.1304347826087/870,x1:389.5652173913044+210*769.1304347826087/870,z0:-360,z1:-360+490/360*510};
 const terrainGrid={...terrainBounds,heights:null},shoalGrids=[];
 export function terrainHeight(x,z){
  let height=gridHeight(terrainGrid,x,z);

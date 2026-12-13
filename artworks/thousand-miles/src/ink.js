@@ -3,7 +3,7 @@ import {random} from './materials.js';
 import {terrainHeight,shoreGLSL,shoreDistanceMap,peaks} from './terrain.js';
 import {naturalPalette,naturalColorsGLSL,naturalTerrainGLSL} from './natural-palette.js';
 import {foothills} from './lowlands.js';
-import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=14';
+import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=15';
 import {pigmentGlazes} from './glazes.js?v=12';
 import {lakeFlowGLSL,foliageGlazeGLSL,shoreWashGLSL} from './ink-flow.js';
 
@@ -199,7 +199,13 @@ void main(){
   color*=1.-.67*contact(waterUV);
 
  }
- if(category>5.5)color=mineralField*(.62+.43*max(0.,dot(n,normalize(vec3(-.5,.9,.45)))));
+ if(category>6.5){
+  float u=brushUv.x,v=brushUv.y,t=clockSeconds*waterMotion;
+  float streak=noise(vec3(u*19.+.55*sin(v*1.7),v*.77-t*1.8,7.));
+  float rapid=smoothstep(.1,.65,1.-abs(n.y));
+  float foam=smoothstep(.45,.79,streak)*(.12+.53*rapid)+.11*rapid;
+  color=mix(vec3(.065,.215,.205),vec3(.86,.98,.88),foam);
+ }else if(category>5.5)color=mineralField*(.62+.43*max(0.,dot(n,normalize(vec3(-.5,.9,.45)))));
  gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
 }`;
@@ -280,8 +286,8 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
-const categories={goose:6,rangeNear:0,rangeMiddle:0,rangeFar:0,terrain:0,rocks:0,stone:0,leaves:1,leafSmall:1,reed:1,bark:2,darkBark:2,roof:3,timber:3,timberDark:3,plaster:3,path:5,water:4,sail:5,robe:5};
-const pigments={goose:['#403933',1],rangeNear:['#9b693d',.58],rangeMiddle:['#af7955',.50],rangeFar:['#c18d6d',.43],terrain:['#498da2',.85],rocks:['#4b9b9a',.85],stone:['#68654a',.35],leaves:[naturalPalette.leaves,.98],leafSmall:[naturalPalette.leafTips,.98],reed:['#708f60',.86],bark:[naturalPalette.bark,.90],darkBark:['#403b30',.98],roof:[naturalPalette.roof,.96],timber:[naturalPalette.timber,.96],timberDark:['#403922',.96],plaster:['#c7b99c',.90],path:['#937045',.97],water:[naturalPalette.water,.98],sail:['#2e322a',.91],robe:['#6c6645',.64]};
+const categories={brook:7,goose:6,rangeNear:0,rangeMiddle:0,rangeFar:0,terrain:0,rocks:0,stone:0,leaves:1,leafSmall:1,reed:1,bark:2,darkBark:2,roof:3,timber:3,timberDark:3,plaster:3,path:5,water:4,sail:5,robe:5};
+const pigments={brook:['#87bdb5',1],goose:['#403933',1],rangeNear:['#9b693d',.58],rangeMiddle:['#af7955',.50],rangeFar:['#c18d6d',.43],terrain:['#498da2',.85],rocks:['#4b9b9a',.85],stone:['#68654a',.35],leaves:[naturalPalette.leaves,.98],leafSmall:[naturalPalette.leafTips,.98],reed:['#708f60',.86],bark:[naturalPalette.bark,.90],darkBark:['#403b30',.98],roof:[naturalPalette.roof,.96],timber:[naturalPalette.timber,.96],timberDark:['#403922',.96],plaster:['#c7b99c',.90],path:['#937045',.97],water:[naturalPalette.water,.98],sail:['#2e322a',.91],robe:['#6c6645',.64]};
 function terrainBrushLines(paper){
  const r=random(7129),points=[],weights=[],uv=[],indices=[];let segments=0,structuralCurves=0;
  // Narrow dry-brush ribbons follow the downhill field. Their width is in scene
@@ -428,6 +434,6 @@ export function createInkLab(valley){
   set(next){Object.assign(settings,next);valley.render();},
   setTime(seconds){settings.seconds=seconds;},
   frame(t,{mode='ink',viewName=null,width=1280,height=800,seconds=t*20,clayMode=false,...rest}={}){Object.assign(settings,{mode,seconds},rest);return valley.frame(t,{viewName,width,height,clayMode});},
-  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','jade lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + daylight haze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],lakeHeight:6,nearLimitZ:0,integrationSteps:10},revision:'blue-green-14-air',sourceImageProjection:false};}
+  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','jade lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + daylight haze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],lakeHeight:6,nearLimitZ:0,integrationSteps:10},revision:'blue-green-15-scroll',sourceImageProjection:false};}
  };
 }

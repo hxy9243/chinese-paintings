@@ -3,7 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {terrainHeight} from './terrain.js';
 import {buildLandscape,addAtmosphere} from './scene.js';
-import {createInkLab} from './ink.js?v=14';
+import {createInkLab} from './ink.js?v=15';
 import {filmPose,duration as filmDuration} from './geese-film.js';
 import {filmSeed} from './geese.js';
 import {createRenderQuality} from './render-quality.js';
@@ -19,18 +19,34 @@ const views={
  east:{position:[56,23,64],target:[87,3,8],fov:43},
  pass:{position:[98,29,-19],target:[129,6,-58],fov:43},
  arch:{position:[H.x,H.y+3,H.z+109],target:[H.x,5,H.z],fov:33},pavilion:{position:[H.x,H.y+4.8,H.z+24],target:[H.x,H.y+2.4,H.z],fov:46},entry:{position:[H.x+5,10.5,H.z+24],target:[-22,4,37],fov:48},painting:{position:[0,58,220],target:[0,29,-105],fov:32,fit:true},bridge:{position:[H.x,H.y+5,H.z+38],target:[H.x,H.y+2.3,H.z],fov:48},gallery:{position:[H.x,H.y+1.8,H.z+.6],target:[H.x,H.y+1.8,H.z-80],fov:50},left:{position:[-20,terrainHeight(-36,18)+10,32],target:[-36,terrainHeight(-36,18)+2,18],fov:46},right:{position:[145,terrainHeight(119,14)+10,50],target:[119,terrainHeight(119,14)+2,14],fov:44},mountains:{position:[-5,42,86],target:[-72,24,0],fov:45},foothills:{position:[-110,23,146],target:[-90,5,35],fov:46},woodland:{position:[128,27,132],target:[91,4,14],fov:46},mist:{position:[4,11,-33],target:[15,8,-210],fov:44},lake:{position:[0,7,-4],target:[20,9,-170],fov:46}};
+// Offset the lens to follow the handscroll without rotating its perspective.
+views.spread={...views.painting,span:2};
+views.westScroll={...views.painting,shift:-1};
+views.eastScroll={...views.painting,shift:1};
 const flightPoints=[[0,58,220],[7,39,159],[12,20,104],[H.x-3,H.y+5,H.z+38],[H.x+2,H.y+3.1,H.z+20],[H.x,H.y+1.8,H.z+7],[H.x,H.y+1.8,H.z+.6]],targetPoints=[[0,29,-105],[0,18,-80],[15,8,18],[H.x,H.y+2,H.z],[H.x,H.y+1.8,H.z],[H.x,H.y+1.8,H.z-10],[H.x,H.y+1.8,H.z-80]];
 const route=new THREE.CatmullRomCurve3(flightPoints.map(p=>new THREE.Vector3(...p)),false,'centripetal'),aims=new THREE.CatmullRomCurve3(targetPoints.map(p=>new THREE.Vector3(...p)),false,'centripetal'),duration=20;
 // Set up the camera and ink passes before drawing the first frame.
 let renderEffect=null,environmentTicker=null,locked=true,playing=false,progress=0,flightStart=0,free=false,clay=false,baseFov=32,fit=true,last=performance.now(),clayMat=null,timeObserver=null,changingView=false,exporting=false;
 let cinema=false;
 const keys=new Set();function render(){if(locked)return;if(renderEffect&&!clay)renderEffect();else renderer.render(scene,camera);}
-function projection(){camera.fov=2*Math.atan(Math.tan(baseFov*Math.PI/360)*(1+Math.max(0,2.22/camera.aspect-1)*Number(fit)))*180/Math.PI;camera.updateProjectionMatrix();}
+let span=1, shift=0;
+function projection(){
+ const referenceAspect=1779/801;
+ const zoomOut=1+Math.max(0,span*referenceAspect/camera.aspect-1)*Number(fit);
+ camera.fov=2*Math.atan(Math.tan(baseFov*Math.PI/360)*zoomOut)*180/Math.PI;
+ if(shift){
+  const w=camera.aspect*801;
+  camera.setViewOffset(w,801,shift*889.5/zoomOut,0,w,801);
+ }else camera.clearViewOffset();
+}
+function centerLens(){
+ span=1;shift=0;
+}
 function resize(w=innerWidth,h=innerHeight){renderQuality.resize(w,h,{exact:capture||locked});camera.aspect=w/h;projection();render();}
 function stop(){if(cinema)exitFilm();playing=false;document.querySelector('#play').textContent='▶';document.querySelector('#fly').textContent='Fly to the bridge';}
-function setFree(value){free=value;controls.enabled=!value;document.querySelector('#free').setAttribute('aria-pressed',String(value));if(value)renderer.domElement.focus();else controls.target.copy(camera.position).add(new THREE.Vector3(0,0,-8).applyQuaternion(camera.quaternion));document.querySelector('#help').textContent=value?'Drag to look · W/A/S/D move · Q/E descend or rise · Shift faster':'Drag to orbit · scroll closer · H hides controls';}
-function view(name){stop();if(free)setFree(false);const v=views[name];camera.position.set(...v.position);controls.target.set(...v.target);baseFov=v.fov;fit=!!v.fit;projection();camera.lookAt(controls.target);changingView=true;try{controls.update();}finally{changingView=false;}renderQuality.settle();document.querySelector('#view').value=name;render();}
-function setFlight(t){progress=THREE.MathUtils.clamp(t,0,1);if(!locked){renderQuality.cameraMoved();timeObserver?.(progress*duration);}const p=route.getPoint(progress),aim=aims.getPoint(progress);p.y=Math.max(p.y,model.height(p.x,p.z)+1.2);camera.position.copy(p);controls.target.copy(aim);camera.lookAt(aim);baseFov=THREE.MathUtils.lerp(32,48,Math.sin(progress*Math.PI/2));fit=1-THREE.MathUtils.smoothstep(progress,0,.30);projection();document.querySelector('#timeline').value=String(Math.round(progress*1000));document.querySelector('#time').textContent=`0:${String(Math.floor(progress*duration)).padStart(2,'0')} / 0:20`;}
+function setFree(value){free=value;controls.enabled=!value;document.querySelector('#free').setAttribute('aria-pressed',String(value));if(value){centerLens();projection();renderer.domElement.focus();}else controls.target.copy(camera.position).add(new THREE.Vector3(0,0,-8).applyQuaternion(camera.quaternion));document.querySelector('#help').textContent=value?'Drag to look · W/A/S/D move · Q/E descend or rise · Shift faster':'Drag to orbit · scroll closer · H hides controls';}
+function view(name){stop();if(free)setFree(false);const v=views[name];camera.position.set(...v.position);controls.target.set(...v.target);baseFov=v.fov;fit=!!v.fit;span=v.span??1;shift=v.shift??0;projection();camera.lookAt(controls.target);changingView=true;try{controls.update();}finally{changingView=false;}renderQuality.settle();document.querySelector('#view').value=name;render();}
+function setFlight(t){centerLens();progress=THREE.MathUtils.clamp(t,0,1);if(!locked){renderQuality.cameraMoved();timeObserver?.(progress*duration);}const p=route.getPoint(progress),aim=aims.getPoint(progress);p.y=Math.max(p.y,model.height(p.x,p.z)+1.2);camera.position.copy(p);controls.target.copy(aim);camera.lookAt(aim);baseFov=THREE.MathUtils.lerp(32,48,Math.sin(progress*Math.PI/2));fit=1-THREE.MathUtils.smoothstep(progress,0,.30);projection();document.querySelector('#timeline').value=String(Math.round(progress*1000));document.querySelector('#time').textContent=`0:${String(Math.floor(progress*duration)).padStart(2,'0')} / 0:20`;}
 function play(){if(playing){stop();return;}if(free)setFree(false);if(progress>.999)progress=0;playing=true;flightStart=performance.now()-progress*duration*1000;document.querySelector('#play').textContent='Ⅱ';document.querySelector('#fly').textContent='Pause flight';}
 let clayPresentation=null;
 function applyClay(value){
@@ -114,12 +130,13 @@ function toggleFilm(){
 }
 
 function showFilmFrame(seconds){
+ centerLens();
  filmTime=seconds;
  const pose=filmPose(seconds);
  camera.position.set(...pose.position);
  controls.target.set(...pose.target);
  camera.lookAt(controls.target);baseFov=pose.fov;
- fit=camera.aspect<16/9?(16/9-camera.aspect)/(2.22-camera.aspect):0;
+ fit=camera.aspect<16/9?(16/9-camera.aspect)/(1779/801-camera.aspect):0;
  projection();lab.setTime(seconds);
  document.querySelector('#timeline').value=String(Math.round(1000*seconds/filmDuration));
  document.querySelector('#time').textContent='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:30';

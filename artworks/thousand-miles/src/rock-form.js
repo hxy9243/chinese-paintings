@@ -39,13 +39,17 @@ const faces={
 export function buildRockFields(){
  return mountainForms.map(f=>{
   const [seed,lean,shoulder]=faces[f.name]??[.5+.39*hash(f.i,2),.22*hash(f.i,3),.48+.21*hash(f.i,4)];
-  return {...f,seed,lean,shoulder};
+  return {...f,seed:f.blue??seed,lean,shoulder};
  });
 }
 
 export function sampleRock(f,x,z){
  const dz=z-f.z,depth=Math.abs(dz)/f.wz;
  if(depth>1.28)return empty;
+ // The outer slopes descend along a diagonal toward the viewer. Shear
+ // their footprint toward the lake so that the outermost ridges do not
+ // stretch sideways when seen at the oblique edges of the panorama.
+ if(f.blue!==undefined)x*=(220-f.z)/(220-z);
  // Sweep the ribs down one side of the mass. Keep the crest landmarks fixed.
  const nodes=f.nodes,first=nodes[0],last=nodes.at(-1);
  const foot=ease(clamp((depth-.19)*1.85));
