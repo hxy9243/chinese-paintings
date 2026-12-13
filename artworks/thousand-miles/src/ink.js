@@ -3,7 +3,7 @@ import {random} from './materials.js';
 import {terrainHeight,shoreGLSL,shoreDistanceMap,peaks} from './terrain.js';
 import {naturalPalette,naturalColorsGLSL,naturalTerrainGLSL} from './natural-palette.js';
 import {foothills} from './lowlands.js';
-import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=12';
+import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=14';
 import {pigmentGlazes} from './glazes.js?v=12';
 import {lakeFlowGLSL,foliageGlazeGLSL,shoreWashGLSL} from './ink-flow.js';
 
@@ -123,25 +123,19 @@ void main(){
   float cleft=rockField.x*(.30+.70*noise(restPoint*vec3(.42,.15,.39)))*(1.-abs(n.y));
   hue=mix(hue,natural_cleft,cleft*.58*layerAmount);
   ink=.985;
-  // The remote towers have dark, cool caps. Dilute the descending wash
-  // in the same air as the foothills, leaving a few broken creases.
+  // Intrinsic pigments only. The lake, summits and their trees lose
+  // contrast together in the depth pass as the view through air lengthens.
   float tower=smoothstep(.0,.95,-rockField.w);
   float frost=noise(restPoint*vec3(.065,.034,.08));
-  float summit=smoothstep(.58,1.04,rel+(frost-.5)*.26);
-  float edge=smoothstep(.82,.99,rel+.075*(grain-.5));
-  vec3 remote=mix(natural_fog,mix(natural_cleft,natural_rock,.48*face),.09+(.54+.27*frost)*summit);
-  remote*=1.-.27*edge*(1.-face*.6);
-  // The central island keeps its mineral blue above a pale jade foot.
-  float island=smoothstep(170.,221.,-restPoint.z)*(1.-smoothstep(145.,165.,abs(restPoint.x)))*smoothstep(.1,.9,rockField.w);
-  float blueCrest=smoothstep(.23,.66,rel+.22*(frost-.5));
-  hue=mix(hue,mix(natural_rock,natural_slate,.66+.30*(1.-face)),island*(.34+.64*blueCrest)*clamp(layerAmount,0.,1.));
-  hue+=island*blueCrest*vec3(.0,.036,.129);
-  hue=mix(hue,remote,tower);
+  float summit=smoothstep(.33,1.,rel+(frost-.5)*.26);
+  vec3 stone=mix(natural_sage,natural_rock,.76+.19*summit);
+  stone=mix(stone,natural_cleft,.24+.42*summit-.16*face);
+  hue=mix(hue,mix(stone,natural_slate,.24)*(.71+.29*wash+.26*face),tower);
   if(rangeLevel>.5){
    float crest=smoothstep(.13,1.,mineralField.x+.23*(frost-.5));
    float turn=.14+.36*n.x+.22*wash+.33*mineralField.z;
    vec3 ridge=mix(natural_cleft,natural_rock,turn*.74);
-   hue=mix(natural_fog,ridge,.06+.89*crest);
+   hue=mix(natural_rock,ridge,.27+.68*crest);
    hue*=1.-.26*crest*(1.-mineralField.z);
    ink=.96;
   }
@@ -203,9 +197,7 @@ void main(){
   vec2 waterUV=restPoint.xz;
   waterUV.x+=.24*(noise(vec3(advectLake(waterUV,clockSeconds)*vec2(.34,2.3),3.))-.5);
   color*=1.-.67*contact(waterUV);
-  // The distant lake reflects the pale sky between the jade shoals.
-  float reflection=smoothstep(130.,900.,distanceToEye);
-  color=mix(color,natural_fog,.53*reflection);
+
  }
  if(category>5.5)color=mineralField*(.62+.43*max(0.,dot(n,normalize(vec3(-.5,.9,.45)))));
  gl_FragColor=vec4(color,1.);
@@ -261,9 +253,9 @@ void main(){
  float fade=1.-smoothstep(180.,860.,d)*.94;
  if(cat<.16){
   // Faint passes should dissolve below their tips without a dark cutout.
-  float remote=smoothstep(150.,225.,-p.z)*smoothstep(185.,226.,abs(p.x));
-  darkLine*=1.-remote*.90;
+  darkLine*=1.-smoothstep(310.,640.,d)*.80;
  }
+ if(d>=farPlane*.995)darkLine=0.;
  if(mode<1.5){
   vec3 original=sRGBTransferEOTF(texture2D(baseline,vUv)).rgb;
   // Deliberately simple screen-space baseline: color mapping + image edges.
@@ -436,6 +428,6 @@ export function createInkLab(valley){
   set(next){Object.assign(settings,next);valley.render();},
   setTime(seconds){settings.seconds=seconds;},
   frame(t,{mode='ink',viewName=null,width=1280,height=800,seconds=t*20,clayMode=false,...rest}={}){Object.assign(settings,{mode,seconds},rest);return valley.frame(t,{viewName,width,height,clayMode});},
-  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','jade lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + daylight haze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],lakeHeight:6,nearLimitZ:-45,integrationSteps:10},revision:'blue-green-13-geese',sourceImageProjection:false};}
+  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','jade lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + daylight haze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],lakeHeight:6,nearLimitZ:0,integrationSteps:10},revision:'blue-green-14-air',sourceImageProjection:false};}
  };
 }

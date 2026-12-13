@@ -1,3 +1,4 @@
+import {filmFlight} from './geese.js';
 // Poses for the 30 second flight. The cut boundaries also anchor the score.
 export const duration=30;
 export function filmPose(seconds){
@@ -15,9 +16,10 @@ export function filmPose(seconds){
  }
  if(t<17.5)return move(12,17.5,[8,7,150],[24,10,141],[12,15,42],[22,18,43],32,30);
  if(t<23){
-  const u=t-16.7,k=(t-17.5)/5.5,x=17+12*u,z=71-2.1*u;
-  return {position:[x-11-2*k,18.9+3.2*k,z+23.8+3*k],
-   target:[x-4,24.8-.9*k+.57*u+.65*Math.sin(.57*u),z],fov:33};
+  // Keep the flock above the lake, with room to see the hills behind it.
+  const u=t-filmFlight.center,k=(t-17.5)/5.5,x=17+filmFlight.speed*u,z=filmFlight.depth-filmFlight.drift*u;
+  return {position:[x-23-3*k,33+2*k,z+63+4*k],
+   target:[x-1,39+.15*u,z],fov:28};
  }
  const u=(t-23)/7,k=1-(1-u)**2.35;
  return {position:blend([34,27,143],[0,58,220],k),target:blend([-6,14,-14],[0,29,-105],k),fov:lerp(34,38.4,k)};

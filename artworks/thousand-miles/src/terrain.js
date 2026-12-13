@@ -29,7 +29,7 @@ function rawTerrainInfo(x,z){
  for(const field of peakFields){
   if(Math.abs(x-field.x)>field.wx*2.7||Math.abs(z-field.z)>field.wz*2.7)continue;
   const info=sampleRock(field,x,z),v=info.height;
-  if(v>mh){runner=mh;mh=v;rel=field.i===26?.28+.72*info.relative:info.relative;fold=info.kind>0?.35:0;rock=[info.seam,info.cross,info.seed,[0,16,31,32].includes(field.i)?-1:info.kind];}else runner=Math.max(runner,v);
+  if(v>mh){runner=mh;mh=v;rel=info.relative;fold=info.kind>0?.35:0;rock=[info.seam,info.cross,info.seed,[0,16,31,32].includes(field.i)?-1:info.kind];}else runner=Math.max(runner,v);
  }
  if(mh-1.65>h){h=mh-1.65+fine*.12;rock[0]=Math.max(rock[0],(1-smoothstep(0,3.6,mh-runner))*.85);}else{rel=relief>.12?.08+Math.min(.39,relief*.043):0;rock=[0,0,0,0];}
 

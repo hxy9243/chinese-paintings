@@ -81,6 +81,7 @@ function shapes(){
  return {body,arm,hand};
 }
 export const filmSeed=93523;
+export const filmFlight={speed:6.7,depth:-45,height:42,center:17.2,drift:.74};
 export function createFlock(material,seed){
  const group=new THREE.Group(),shape=shapes(),birds=[];
  group.name='Wild geese over the lake';
@@ -102,15 +103,15 @@ export function createFlock(material,seed){
   const r=random((seed+Math.imul(index,0x9e3779b9))>>>0||1);
   const count=7+Math.floor(r()*5),movie=seed===filmSeed&&index===0;
   const dir=movie?1:r()<.5?-1:1;
-  flight={dir,speed:movie?12:11+r()*3,height:movie?23.5:35+16*r(),
-   depth:movie?71:76+18*r(),center:movie?16.7:index===0?8.8+r()*1.7:16+r()*4};
+  flight=movie?{dir,...filmFlight}:{dir,speed:6.3+r()*1.35,height:44+7*r(),
+   depth:-42-25*r(),center:index===0?13+2*r():19+r()*4,drift:.55+r()*.37};
   const ranks=[0,0];
   for(const [i,bird] of birds.entries()){
    bird.body.visible=i<count;
    const side=i%2,rank=i?++ranks[side]:0;
    const scale=.93+.16*r();bird.body.scale.setScalar(scale);
    Object.assign(bird,{lag:rank*(side?2.23:2.87)+.47*r(),offset:(side?-1:1)*(rank*2.44+.32*r()),
-    elevation:(r()-.5)*1.18,phase:r()*Math.PI*2,rate:2.93+r()*.46,rests:r()*5});
+    elevation:(r()-.5)*1.18,phase:r()*Math.PI*2,rate:2.23+r()*.46,rests:r()*5});
   }
   pass=index;
  }
@@ -119,14 +120,14 @@ export function createFlock(material,seed){
   const index=Math.floor(seconds/43);
   if(index!==pass)arrange(index);
   const u=seconds-index*43-flight.center;
-  const {dir,speed,height,depth}=flight;
-  const yaw=(dir<0?Math.PI:0)+dir*Math.atan2(2.1,speed);
-  const x=dir*(17+speed*u),z=depth-2.1*u;
+  const {dir,speed,height,depth,drift}=flight;
+  const yaw=(dir<0?Math.PI:0)+dir*Math.atan2(drift,speed);
+  const x=dir*(17+speed*u),z=depth-drift*u;
   for(const b of birds){
    if(!b.body.visible)continue;
    const beat=seconds*b.rate*Math.PI*2+b.phase+.32*Math.sin(seconds*2.2+b.phase);
-   const flap=THREE.MathUtils.smoothstep(Math.cos(seconds*1.53+b.rests),-.94,-.29);
-   const rise=height+u*.57+.68*Math.sin(u*.57)+b.elevation+.22*Math.sin(seconds*.94+b.phase);
+   const flap=THREE.MathUtils.smoothstep(Math.cos(seconds*1.09+b.rests),-.68,.02);
+   const rise=height+u*.15+.68*Math.sin(u*.57)+b.elevation+.22*Math.sin(seconds*.94+b.phase);
    b.body.position.set(x-dir*b.lag+.3*Math.sin(u+b.phase),rise-.071*flap*Math.sin(beat),z+b.offset+.22*Math.cos(.93*u+b.phase));
    b.body.rotation.set(.058*Math.sin(u*1.2+b.phase),yaw+.018*Math.sin(u+b.phase),.036+.021*flap*Math.sin(beat-.3),'YZX');
    for(const {arm,hand,side} of b.wings){

@@ -10,6 +10,10 @@ python3 scripts/serve.py
 
 The viewer is self-contained: Three.js and its license are vendored. It needs HTTP rather than opening the HTML directly as a file. Node is only needed to reproduce captures and automated checks.
 
+## Mist over the lake · revision 14
+
+Fog gathers over the lake and in the high saddles. Its density follows the distance through the air for every surface, including trees, buildings and water. The long blue island now has tapered ends and a lower, broken wash at the waterline. The flock crosses behind the pavilion at 6.7 scene units per second in the tour. The camera stays back far enough to include the hills while following it.
+
 ## Wild Geese at Dawn · revision 13
 
 **Fly-by · 30s** plays a five-shot flight to an original synthesized guzheng score. Press H for an unobstructed view. Pause or scrub using the transport, or press Escape to explore from the current camera position. In normal exploration a new flock of 7–11 birds crosses the lake every 43 seconds. The flight direction, wingbeats, glides, height and spacing vary between passes.

@@ -80,20 +80,31 @@ vec3 applyAtmosphere(vec3 color,vec3 point,float depthValue){
  float travel=length(delta);
  // Measure deep air continuously, including oblique views through the pass.
  float path=max(0.,travel-65.);
- float optical=mistAmount*path*(.072+.76*smoothstep(100.,1110.,path));
+ float optical=mistAmount*path*(.072+.74*smoothstep(110.,1230.,path));
+ // The far basin gathers humid air even above the lake mist. Both layers
+ // are integrated along the ray, including the space in front of a peak.
+ float basin=0.;
  // Shallow mist follows the lake. Integrate up to the visible point so
  // nearby roof lines and the bridge are never behind a distant sheet.
  float lake=0.;
  for(int i=0;i<10;i++){
   vec3 p=origin+delta*((float(i)+.5)/10.);
-  float remote=smoothstep(45.,305.,-p.z);
+  float remote=smoothstep(.0,245.,-p.z);
   vec3 drift=p-vec3(clockSeconds*.72,0.,clockSeconds*.16);
   float bank=noise(drift*vec3(.009,.018,.017)+vec3(5.,1.,8.));
   float curl=noise(drift*vec3(.025,.047,.031)+vec3(12.,6.,2.));
-  float h=(p.y-6.-9.*(bank-.5))/(9.+10.*curl);
+  float h=(p.y-5.-14.*(bank-.5))/(12.+14.*curl);
+  basin+=remote*(.65+.48*bank+.20*curl)*exp(-max(p.y,0.)*.0045);
   lake+=remote*exp(-h*h)*(.24+.76*smoothstep(.15,.81,bank*.68+curl*.32));
  }
- optical+=lake*travel*.000093;
- vec3 air=mix(natural_fog,natural_horizon,smoothstep(520.,1480.,travel));
+ optical+=mistAmount*travel*(.067*lake+.077*basin);
+ // Dissolve the last few metres at the foot in intermittent lake fog.
+ float foot=1.-smoothstep(0.,27.,point.y);
+ optical+=mistAmount*215.*foot*smoothstep(60.,285.,-point.z)*smoothstep(75.,380.,travel);
+ // High saddle mist catches the light across the base of the far peaks.
+ float veil=smoothstep(115.,250.,-point.z)*smoothstep(24.,58.,point.y);
+ float wisp=noise((point-vec3(.72,0.,.16)*clockSeconds)*vec3(.019,.025,.012));
+ optical+=mistAmount*veil*(540.+850.*wisp)*(1.-.62*smoothstep(56.,109.,point.y));
+ vec3 air=mix(natural_fog,natural_horizon,smoothstep(470.,1640.,travel));
  return mix(color,air,1.-exp(-optical*atmosphereAmount));
 }`;
