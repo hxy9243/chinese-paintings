@@ -66,11 +66,14 @@ export function createBoatWakes() {
         float grain=fract(sin(dot(floor(brush*80.),vec3(127.1,311.7,74.7)))*43758.5453);
         float wave=sin(dot(brush.xz,vec2(3.2,5.8))-waterTime*2.1);
         float pulse=sin(dot(brush.xz,vec2(-7.8,2.2))+waterTime*1.38+wave);
-        float x=widthCoord+.14*wave;
+        // Reload and lift the brush along each crest. Vary the line weight
+        // separately on either side of the hull as the swells pass through.
+        float load=smoothstep(-.64,.62,.63*wave+.51*pulse+.21*sin(brush.z*19.+pulse));
+        float x=(widthCoord+.21*wave+.12*pulse)/(.48+.58*load);
         float softEdge=1.-smoothstep(.35,1.,abs(widthCoord));
         float foam=1.-smoothstep(.05,.59,abs(x-.16));
         vec3 face=mix(vec3(.058,.19,.18),mix(palettePaper,vec3(.58,.8,.73),.37),foam);
-        float broken=.69+.2*wave+.11*pulse;
+        float broken=.12+.85*load;
         float soak=paintingEdgeAlpha(brush);
         if(soak<.001)discard;
         gl_FragColor=vec4(face,min(.86,fade*1.5)*(.76+grain*.24)*softEdge*soak*broken);
@@ -109,7 +112,11 @@ export function createBoatWakes() {
                 // Phase crests move outwards through the hull history, with
                 // longer, higher shoulders for deep-draught barges.
                 const surge = Math.sin(
-                  age * 0.92 - time * 1.37 + index + layer * 2.09,
+                  age * (0.86 + layer * 0.08) -
+                    time * 1.17 +
+                    index +
+                    layer * 2.09 +
+                    side * 1.61,
                 );
                 const breadth = Math.min(1.2, boat.width * 0.57 + 0.29);
                 const spread =
@@ -117,9 +124,12 @@ export function createBoatWakes() {
                     ? Math.sin(fraction * Math.PI * 0.5) * boat.width * 0.72
                     : boat.width * (0.32 + layer * 0.15) +
                       age * (0.022 + layer * 0.015)) +
-                  0.058 * surge * Math.sin(fraction * Math.PI);
+                  (0.082 * surge +
+                    0.053 * Math.sin(age * 0.37 + index + side + time * 0.53)) *
+                    Math.sin(fraction * Math.PI);
                 const width =
                   breadth *
+                  (0.87 + 0.23 * surge) *
                   (bow
                     ? 0.105 + fraction * 0.052
                     : 0.107 + age * 0.003 + layer * 0.014);

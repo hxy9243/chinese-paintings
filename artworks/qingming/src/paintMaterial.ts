@@ -10,7 +10,7 @@ import {
   currentArtStyleUniforms,
 } from "./scenePalette";
 import { roadUniforms, roadShader } from "./roadSurface";
-import { riverShader } from "./riverSurface";
+import { riverShader, waterBrushShader } from "./riverSurface";
 
 // Geometry-space pigment stays attached while subjects and camera move.
 // Supports the 5 living-scroll art styles with Song tile/timber grain and 5-tone ink AO.
@@ -111,6 +111,7 @@ export function paintMaterial(
           mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
       ${paintingBoundaryShader}
       ${bank ? roadShader : ""}
+      ${water ? waterBrushShader : ""}
       ${riverShader}
       void main(){
         #include <clipping_planes_fragment>
@@ -195,8 +196,9 @@ export function paintMaterial(
         vec2 river=riverPoint(point);
         float shore=river.x < -60. ? abs(river.x+76.)-3.16 : shoreDistance(river);
         if(bank>.5 && river.x < -60. && shore<0.)discard;
-        if(water>.5){
-          float flow=noise(vec3((river.x-waterTime*.06)*.8,river.y*1.8,4.));
+        ${water ? `{
+          vec2 stream=streamCoords(river);
+          float flow=noise(vec3((stream.x-waterTime*.09)*.62,stream.y*2.3,4.));
           float underwash=noise(vec3(river*.65,19.));
           vec2 slope=vec2(waterHeight(river+vec2(.025,0),waterTime)-waterHeight(river-vec2(.025,0),waterTime),
             waterHeight(river+vec2(0,.025),waterTime)-waterHeight(river-vec2(0,.025),waterTime))/.05;
@@ -207,7 +209,7 @@ export function paintMaterial(
           vec3 bed=mix(localPigment,jadeTint,.24+underwash*.20+max(0.,mineralSat)*.18);
           vec3 sky=mix(paper,vec3(.68,.79,.74),.35);
           float shallows=1.-smoothstep(.1,1.6,-shore);
-          painted=mix(bed,sky,.18+fresnel*.42+flow*.10);
+          painted=mix(bed,sky,.13+fresnel*.42+flow*.19);
           painted=mix(painted,paper,shallows*(.12+underwash*.18));
           // Rainbow Bridge timber arch & moored hull reflection wash in water
           float bridgeDist=abs(river.x-9.+.08*sin(river.y*5.-waterTime*.85));
@@ -225,31 +227,29 @@ export function paintMaterial(
           }
           painted=mix(painted,vec3(.03,.09,.085),soak*(.34+.32*flow));
           painted=mix(painted,vec3(.034,.175,.16),(.21+.23*flow)*(1.-shallows)*mineralMix);
-          // Two oblique wave trains travel at different phase speeds. Reflect
-          // the sky on the rising face and the bank in the neighbouring trough.
           float t=waterTime;
           float gust=noise(vec3(river*vec2(.43,.72)-vec2(.19,.09)*t,8.));
-          float swell=sin(1.8*river.x+3.1*river.y-t*1.1);
-          float crossSea=sin(4.7*river.x-6.3*river.y-t*1.7);
-          float chop=sin(1.9*river.x+17.2*river.y-t*2.7+1.4*swell+.64*crossSea);
-          float crest=.53*swell+.28*crossSea+.43*chop;
-          float wind=smoothstep(.2,.79,gust)*(.92-.51*shallows);
-          float filterWidth=min(.5,fwidth(crest));
-          float gleam=smoothstep(.55-filterWidth,1.06+filterWidth,crest);
-          float shade=smoothstep(.21,.99,-crest);
-          painted=mix(painted,vec3(.045,.15,.14),shade*(.055+.23*wind));
-          painted=mix(painted,sky,gleam*(.11+.52*wind)*(1.-.71*soak));
-          float light=pow(max(0.,dot(reflect(-normalize(vec3(-.4,1.,.6)),normal),eye)),55.);
-          painted+=vec3(.13,.15,.13)*light*(.34+gust*.83);
+          // Reserve the continuous wave slopes for the translucent wash.
+          // Isolated ink contours and unpainted silk describe the crests.
+          float breeze=smoothstep(.17,.84,gust);
+          float fold=dot(slope,vec2(6.,8.))*(.38+.62*breeze);
+          vec3 deep=mix(paletteInk,vec3(.034,.159,.153),.72);
+          painted=mix(painted,deep,.14*max(0.,-fold)+.13*(1.-underwash));
+          painted=mix(painted,sky,.12*max(0.,fold));
+          vec2 marks=riverMarks(stream,t,breeze,flow);
+          marks*=(1.-.52*shallows)*(1.-.35*soak);
+          painted=mix(painted,deep,min(.45,.37*marks.x));
+          painted=mix(painted,mix(sky,paper,.55),min(.55,.57*marks.y)*(1.-.64*soak));
           // The lower timber crossing casts a broken shadow across the moat.
           if(river.x < -60.){
             float span=1.-smoothstep(1.51,2.45,abs(q.y-7.72));
             painted=mix(painted,vec3(.065,.11,.089),.43*span+.19*shallows);
           }
-          // Short waves lap against the quay.
-          float lapping=sin(shore*13.+t*2.25+1.6*swell+.7*crossSea);
-          painted=mix(painted,sky,smoothstep(.65,1.,lapping)*shallows*.26*flow);
-        }
+          // Small pockets of disturbed water catch the light along the quay.
+          float lip=shore+.16*(flow-.5)+.18*(gust-.5);
+          float lap=sin(lip*13.+t*1.65+flow*3.);
+          painted=mix(painted,sky,smoothstep(.49,1.,lap)*shallows*.26*smoothstep(.34,.72,flow));
+        }` : ""}
         if(bank>.5){
           painted=mix(painted,localPigment,.46);
           // Let the earth wash disperse ahead of the outer silk fade.
