@@ -2,6 +2,10 @@
 
 An interactive 3D ink study of the Rainbow Bridge passage in Zhang Zeduan’s **Along the River During the Qingming Festival**.
 
+**Fly-by** runs the 39-second Rainbow Bridge camera sequence in the live 3D scene. It crosses the market, looks upstream, then reveals the full scroll. Pause or seek with the transport. Drag, scroll, or press Escape to return to manual exploration.
+
+**Sound** plays a 72-second loop of original synthesized guzheng, river, footsteps and diffuse market ambience. There are no spoken lines in the loop. Starting a tour enables sound unless you muted it. The camera can run silently, and the soundtrack continues during manual exploration.
+
 **Golden reference:** [the Song original in the University of Chicago viewer](https://scrolls.uchicago.edu/view-scroll/52), with the user-selected Rainbow Bridge crop. See [the reference brief](docs/GOLDEN_REFERENCE.md) for composition, scale, detail and rendering priorities.
 
 The home page opens the 3D scene directly. Older `?view=3d` links still work. The former 2D painting editor has been removed; existing browser save data is not changed.

@@ -39,10 +39,13 @@ export function makeLeafSpray(){
  for(let k=0;k<5;k++){
   const a=k*2.399,reach=.66+(k%3)*.12,base=p.length/3;
   const end=new THREE.Vector3(Math.cos(a)*reach,.18+(k%3)*.18,Math.sin(a)*reach);
-  const side=new THREE.Vector3(-Math.sin(a),.12,Math.cos(a)).multiplyScalar(.055+(k%2)*.025);
-  const root=new THREE.Vector3(0,-.18,0),middle=root.clone().lerp(end,.53);
-  for(const v of [root,middle.clone().add(side),end,middle.clone().sub(side)])p.push(...v.toArray());
-  uv.push(.5,0,0,.5,.5,1,1,.5);idx.push(base,base+1,base+2,base,base+2,base+3);
+  const side=new THREE.Vector3(-Math.sin(a),.12,Math.cos(a)).multiplyScalar(.105+(k%2)*.055);
+  const root=new THREE.Vector3(0,-.10,0),middle=root.clone().lerp(end,.46);
+  middle.y+=.13;
+  const tip=middle.clone().lerp(end,.56),outer=side.clone().multiplyScalar(.72);
+  for(const v of [root,middle.clone().add(side),tip.clone().add(outer),end,tip.clone().sub(outer),middle.clone().sub(side)])p.push(...v.toArray());
+  uv.push(.5,0,0,.46,.14,.76,.5,1,.86,.76,1,.46);
+  idx.push(base,base+1,base+5,base+1,base+2,base+4,base+1,base+4,base+5,base+2,base+3,base+4);
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
 }

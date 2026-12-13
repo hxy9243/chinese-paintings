@@ -20,9 +20,9 @@ export function createRenderQuality(renderer,{capture=false,pixelRatio=1,width=i
  apply();
  return{
   resize(w,h,{exact:fixed=capture}={}){cancel();width=w;height=h;exact=fixed;moving=false;return apply();},
-  cameraMoved(){
+  cameraMoved(continuous=false){
    if(capture||exact||mode!=='auto')return;
-   cancel();moving=true;apply();timer=setTimeout(refine,350);
+   cancel();moving=true;apply();if(!continuous)timer=setTimeout(refine,350);
   },
   settle(){cancel();moving=false;return apply();},
   setMode(next){if(!['auto','fast','detail'].includes(next))throw Error('Unknown render quality');cancel();mode=next;moving=false;return apply();},

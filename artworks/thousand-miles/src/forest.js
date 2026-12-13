@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {taperedTube,makeLeaf,makeLeafSpray} from './geometry.js';
 import {random} from './materials.js';
-import {terrainHeight,terrainInfo,peaks,leftEdge,rightEdge,nearestRoad,WATER,settlementSites} from './terrain.js';
+import {terrainHeight,terrainInfo,peaks,leftEdge,rightEdge,nearestRoad,WATER,settlementSites,approachRoads} from './terrain.js';
 import {mountainForms} from './mountain-shapes.js';
-import {groveTraces,referenceGround} from './reference-composition.js';
+import {groveTraces,referenceGround,shoreRegions} from './reference-composition.js';
 import {woodlandPatches} from './lowlands.js';
 export function instances(geo,mat,items,name){
  const mesh=new THREE.InstancedMesh(geo,mat,items.length),d=new THREE.Object3D(),anchors=new Float32Array(items.length*4);
@@ -66,12 +66,31 @@ export function buildForest(m){
    }
   }
  }
- const points=[...groves,...montane,...ridge];let vergeTrees=0;
+ // Plant short, unequal groups in the folds below the houses. The gaps
+ // leave the roofs, paths and bridge landings open at scroll scale.
+ const thickets=[],wood=random(712426);
+ for(const [cx,cz,rx,rz,number] of [
+  [-137,5,16,6,13],[-109,2,10,6,14],[-93,-12,6,12,12],
+  [-82,25,8,4,12],[-47,17,5,12,10],[-42,28,5,5,6],
+  [-43,-5,5,6,8],[61,34,5,8,8],[79,12,14,6,15],
+  [100,-27,17,5,16],[108,1,6,10,10],[133,20,5,9,10],
+  [120,37,14,4,15],[136,-23,16,8,13],[74,-65,16,7,10],
+ ]){
+  for(let k=0;k<number*2;k++){
+   const a=wood()*Math.PI*2,d=Math.sqrt(wood());
+   const x=cx+rx*d*Math.cos(a),z=cz+rz*d*Math.sin(a),y=terrainHeight(x,z);
+   if(y<.55||y>12||nearestRoad(x,z).distance<2.2||nearSettlement(x,z,5.7))continue;
+   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
+   if(slope>.75||groves.some(q=>Math.hypot(q.x-x,q.z-z)<1.35)||thickets.some(q=>Math.hypot(q.x-x,q.z-z)<1.75))continue;
+   thickets.push({x,z,height:1.8+wood()**1.5*3.5,kind:'copse',slope});
+  }
+ }
+ const points=[...groves,...montane,...ridge,...thickets];let vergeTrees=0;
  for(let i=0;i<points.length;i++){
   const point=points[i],crest=point.kind==='ridge',mountain=crest||point.kind==='mountain',extra=point.kind==='grove',r=crest?rRidge:extra?rGrove:originalRandom,{x,z}=point,y=terrainHeight(x,z);
   const road=nearestRoad(x,z);if(road.distance<(road.road?.width??1.8)/2+.65||nearSettlement(x,z,5.5)||y<.2)continue;
-  const family=crest?(i%3===0?'bare':'broadleaf'):mountain?(i%5===0?'bare':'broadleaf'):point.rowIndex%4===0?'bare':point.rowIndex%5===0?'willow':'broadleaf';
-  const h=crest?.65+r()**1.3*1.15:mountain?1.4+r()*2.2:point.height,base=[x,y,z,h],lean=(r()-.5)*h*.12,leanZ=(r()-.5)*h*.07;
+  const family=crest?(i%3===0?'bare':'broadleaf'):mountain?(i%5===0?'bare':'broadleaf'):(i+point.rowIndex)%7===0?'bare':point.rowIndex%5===0&&i%3!==1?'willow':'broadleaf';
+  const h=crest?.65+r()**1.3*1.15:mountain?1.4+r()*2.2:point.height,base=[x,y,z,h],lean=(r()-.5)*h*.29,leanZ=(r()-.5)*h*.19;
   const addBranch=(points,thick,thin,steps=5)=>parts.push(anchor(taperedTube(points,thick,thin,5,steps),base));
   const at=(t)=>new THREE.Vector3(x+lean*t*t+Math.sin(t*5+i)*.07,y+h*t,z+leanZ*t*t);
   addBranch([new THREE.Vector3(x,y,z),at(.33),at(.68),at(1)],h*.016,.006,7);
@@ -105,13 +124,13 @@ export function buildForest(m){
    }else{
     // Several small, irregular deposits leave visible holes between leaf fans.
     for(const end of twigTips)for(let j=0;j<2;j++){
-     const radius=crest?.10+r()*.10:mountain?.14+r()*.14:.18+r()*.21,position=end.clone().add(new THREE.Vector3((r()-.5)*.6,(r()-.5)*.28,(r()-.5)*.6));
+     const radius=crest?.16+r()*.17:mountain?.22+r()*.20:Math.min(.68,h*(.065+r()*.087)),position=end.clone().add(new THREE.Vector3((r()-.5)*radius*.66,(r()-.5)*radius*.46,(r()-.5)*radius*.66));
      crowns.push({position,scale:[radius*(1.1+r()*.5),radius*(1.4+r()*.7),radius*(.8+r()*.6)],rotation:[r()*.6,r()*6.28,r()*.45],color:new THREE.Color().setHSL(.32+r()*.05,.15+r()*.1,.22+r()*.12),anchor:base});
-     for(let n=0;n<3;n++){const aa=r()*6.28,rr=Math.sqrt(r())*radius*1.8;leaves.push({position:position.clone().add(new THREE.Vector3(Math.cos(aa)*rr,(r()-.5)*radius,Math.sin(aa)*rr)),scale:[.12,.65,.16],rotation:[(r()-.5)*1.4,r()*6.28,(r()-.5)],color:new THREE.Color('#7da081'),anchor:base});}
+     for(let n=0;n<3;n++){const aa=r()*6.28,rr=Math.sqrt(r())*radius*.76;leaves.push({position:position.clone().add(new THREE.Vector3(Math.cos(aa)*rr,(r()-.5)*radius,Math.sin(aa)*rr)),scale:[.21,.65,.26],rotation:[(r()-.5)*1.4,r()*6.28,(r()-.5)],color:new THREE.Color('#7da081'),anchor:base});}
     }
    }
   }
-  familyCounts[family]++;if(extra)vergeTrees++;records.push({x,y,z,height:h,family,roadside:extra,mountain,lowland:false,ridge:crest,row:point.row||null,referenceRoot:point.target||null,slope:point.slope??null});
+  familyCounts[family]++;if(extra)vergeTrees++;records.push({x,y,z,height:h,family,roadside:extra,mountain,lowland:point.kind==='copse',ridge:crest,row:point.row||null,referenceRoot:point.target||null,slope:point.slope??null});
  }
  // Low, broken undergrowth connects the individual trunks into woodland
  // patches. Small open glades and road clearances remain between them.
@@ -154,6 +173,24 @@ export function buildForest(m){
   if(y<.12||y>16||nearestRoad(x,z).distance<1.85||nearSettlement(x,z,6))continue;
   const h=.11+rLowland()*.41;grass.push({position:new THREE.Vector3(x,y,z),scale:[.20+rLowland()*.24,h,.18+rLowland()*.20],rotation:[0,rLowland()*6.28,0],color:new THREE.Color('#7c8d5d'),anchor:[x,y,z,h]});lowlandGrass++;
  }
+ // A few patches spill onto the soft edge of a trail. Leave bare gaps
+ // between them and keep the crown of the road walkable at hairpins.
+ const verge=random(8586);
+ for(const {samples,widths} of approachRoads){
+  for(let i=8;i<samples.length-1;i+=3+Math.floor(8*verge())){
+   const p=samples[i],axis=samples[i+1].clone().sub(p).setY(0).normalize();
+   const side=verge()<.5?-1:1,clump=3+Math.floor(10*verge());
+   for(let j=0;j<clump;j++){
+    const along=2.8*(verge()-.5),across=side*(widths[i]*.44+verge()**2*1.15);
+    const x=p.x+along*axis.x-across*axis.z,z=p.z+along*axis.z+across*axis.x;
+    const y=terrainHeight(x,z),road=nearestRoad(x,z);
+    if(y<.28||road.distance<road.width*.40||nearSettlement(x,z,4))continue;
+    const h=.09+.29*verge(),r=h*.82;
+    grass.push({position:new THREE.Vector3(x,y,z),scale:[r,h,r],rotation:[0,verge()*6.28,0],color:new THREE.Color('#74894b'),anchor:[x,y,z,h]});
+    lowlandGrass++;
+   }
+  }
+ }
  group.add(instances(gg,m.reed,grass,'Reed banks, woodland groundcover and fine mountain grasses'));return{group,records,windAnchors:true,counts:{trees:records.length,groveRows:groveTraces.length,groveTrees:records.filter(t=>t.row).length,ridgeTrees:ridge.length,ridgeGrass,mountainTrees:records.filter(p=>p.mountain).length,lowlandTrees:records.filter(p=>p.lowland).length,woodlandPatches:woodlandPatches.length,shrubs,lowlandGrass,mountainGrass,roadsideTrees:vergeTrees,treeFamilies:familyCounts,branchGeometries:parts.length,canopyClumps:crowns.length,leaves:leaves.length,reeds:grass.length}};
 }
 export function buildRocks(m){
@@ -168,5 +205,41 @@ export function buildRocks(m){
   if(y<-.3||y>5.5||nearestRoad(x,z).distance<2.3)continue;
   const s=.25+rLow()**1.7*1.25;items.push({position:new THREE.Vector3(x,y+s*.28,z),scale:[s,s*(.42+rLow()*.45),s*(.7+rLow()*.5)],rotation:[rLow()*.3,rLow()*6.28,rLow()*.3]});records.push({x,z,lowland:true});
  }
- const mesh=instances(new THREE.IcosahedronGeometry(1,1),m.rocks,items,'Scattered mineral shoreline boulders');mesh.receiveShadow=true;return{mesh,records};
+ // Broken scree fans with a dominant tilted slab and progressively smaller
+ // stones. Walk the actual shoreline so these survive changes to the banks.
+ const fan=random(31163);
+ function outcrop(cx,cz,angle,radius,count){
+  const sin=Math.sin(angle),cos=Math.cos(angle);
+  for(let j=0;j<count;j++){
+   const along=j===0?0:(fan()-.5)*radius*4,across=j===0?0:(fan()-.5)*radius*1.9;
+   const x=cx+along*cos-across*sin,z=cz+along*sin+across*cos;
+   const y=terrainHeight(x,z),s=j===0?radius:radius*(.13+.51*fan()**2);
+   if(y<-.54*s||y>8||nearestRoad(x,z).distance<s+1.25||settlementSites.some(([a,b])=>Math.hypot(x-a,z-b)<s+4.4))continue;
+   if(z>42&&z<50&&x>-15&&x<58)continue;
+   const height=s*(.52+fan()*.71);
+   items.push({position:new THREE.Vector3(x,y+height*.21,z),scale:[s,height,s*(.52+fan()*.42)],rotation:[fan()*.28,-angle+fan()*.32,fan()*.6-.3]});
+   records.push({x,z,radius:s});
+  }
+ }
+ for(const region of shoreRegions.slice(0,2)){
+  for(let i=1;i<region.points.length;i++){
+   const a=region.points[i-1],b=region.points[i];
+   if(b.y< -160||Math.abs(b.x)>190||fan()<.53)continue;
+   outcrop(b.x,b.y,Math.atan2(b.y-a.y,b.x-a.x),.6+fan()*1.36,5+Math.floor(fan()*7));
+  }
+ }
+ for(const [x,z,angle,s] of [
+  [-122,39,.33,3.4],[-89,36,-.7,3.7],[-82,46,.5,2.9],[-78,29,-1,2.2],
+  [-69,45,-.2,4.1],[-62,51,.62,3.5],[-53,56,-.3,2.5],[-42,55,.62,3.3],
+  [-38,58,.2,2.3],[-26,57,-.4,2.6],[-21,59,.18,1.5],
+  [57,47,-.15,1.7],[83,41,-.6,2.1],[90,38,.79,3.7],[96,49,.2,3.2],
+  [101,53,.5,2.2],[112,44,-.5,3.2],[73,34,-.3,2.4],
+ ])outcrop(x,z,angle,s,13);
+ const stone=new THREE.IcosahedronGeometry(1,2),pos=stone.attributes.position;
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+  pos.setXYZ(i,x*(1+.14*Math.sin(z*5+y*3))+.25*y,Math.min(.81,y)+.11*Math.sin(x*4+z),z*(1+.18*Math.sin(x*5+y*4)));
+ }
+ stone.computeVertexNormals();
+ const mesh=instances(stone,m.rocks,items,'Scattered mineral shoreline boulders');mesh.receiveShadow=true;return{mesh,records};
 }

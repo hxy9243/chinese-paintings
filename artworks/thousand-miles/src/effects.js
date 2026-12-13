@@ -37,27 +37,63 @@ export function createWaterStrokes(atlas){
  }`});
  const mesh=new THREE.Mesh(g,mat);mesh.name='Curved drifting lake ink strokes';mesh.visible=false;mesh.renderOrder=2;mesh.userData={strokeCount:1700,clock:'absolute',drift:[.11,.48]};return mesh;
 }
-export function createInkSky(paper,noise){
- const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,toneMapped:false,uniforms:{paper:{value:paper},clockSeconds:{value:0},atmosphereAmount:{value:.55}},vertexShader:'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform vec3 paper;uniform float clockSeconds,atmosphereAmount;varying vec3 direction;${noise}${naturalColorsGLSL}void main(){vec3 d=normalize(direction);float h=smoothstep(-.05,.32,d.y);vec3 gold=natural_horizon,olive=natural_sky;float cloud=noise(d*vec3(5.,8.,5.)+vec3(clockSeconds*.001,0.,0.));vec3 color=mix(gold,olive,h);color*=.96+.08*cloud;color=mix(color,paper*.98,(1.-h)*cloud*.10*atmosphereAmount);gl_FragColor=vec4(color,1.);\n#include <colorspace_fragment>\n}`});const sky=new THREE.Mesh(new THREE.SphereGeometry(1250,36,24),m);sky.name='Warm paper and soft daylight sky wash';sky.visible=false;return sky;
+export function createInkSky(noise){
+ const m=new THREE.ShaderMaterial({
+  side:THREE.BackSide,depthWrite:false,toneMapped:false,
+  uniforms:{clockSeconds:{value:0},atmosphereAmount:{value:.9}},
+  vertexShader:`
+   varying vec3 direction;
+   void main(){
+    direction=position;
+    vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+    gl_Position=clip.xyww;
+   }`,
+  fragmentShader:`
+   uniform float clockSeconds,atmosphereAmount;
+   varying vec3 direction;
+   ${noise}
+   ${naturalColorsGLSL}
+   void main(){
+    vec3 ray=normalize(direction);
+    float height=smoothstep(-.048,.26,ray.y);
+    vec3 color=mix(natural_horizon,natural_sky,height);
+    // Thin, stretched washes leave clear blue between them.
+    vec3 uv=ray*vec3(5.,26.,5.)-vec3(clockSeconds*.003,0.,0.);
+    float billow=noise(uv);
+    float wisp=noise(uv*2.4+billow*.85);
+    float cloud=smoothstep(.36,.79,.64*billow+.26*wisp+.10*noise(uv*6.5));
+    color=mix(color,vec3(.95,.98,.96),cloud*height*.55*atmosphereAmount);
+    gl_FragColor=vec4(color,1.);
+    #include <colorspace_fragment>
+   }`
+ });
+ const sky=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),m);
+ sky.name='Pearl horizon and morning sky';sky.visible=false;sky.frustumCulled=false;sky.renderOrder=-1;
+ return sky;
 }
 export const atmosphereFragment=`
+uniform float mistAmount;
 vec3 applyAtmosphere(vec3 color,vec3 point,float depthValue){
- vec3 origin=cameraWorld[3].xyz,delta=point-origin;float travel=min(length(delta),700.);vec3 ray=normalize(delta);float optical=0.;
- // Elongated low sheets drift over the far lake in world coordinates.
- // Depth-limited integration keeps foreground banks and architecture in front.
- for(int i=0;i<8;i++){
-  vec3 p=origin+ray*travel*(float(i)+.5)/8.;float remote=smoothstep(75.,235.,-p.z);
+ // Sky already carries the horizon wash. Only surfaces have a path through air.
+ if(depthValue>=farPlane*.999||atmosphereAmount<.001)return color;
+ vec3 origin=cameraWorld[3].xyz,delta=point-origin;
+ float travel=length(delta);
+ // Measure deep air continuously, including oblique views through the pass.
+ float path=max(0.,travel-65.);
+ float optical=mistAmount*path*(.072+.76*smoothstep(100.,1110.,path));
+ // Shallow mist follows the lake. Integrate up to the visible point so
+ // nearby roof lines and the bridge are never behind a distant sheet.
+ float lake=0.;
+ for(int i=0;i<10;i++){
+  vec3 p=origin+delta*((float(i)+.5)/10.);
+  float remote=smoothstep(45.,305.,-p.z);
   vec3 drift=p-vec3(clockSeconds*.72,0.,clockSeconds*.16);
-  float a=noise(drift*vec3(.014,.055,.035)+vec3(5.,1.,8.));
-  float b=noise(drift*vec3(.027,.039,.018)+vec3(12.,6.,2.));
-  float low=exp(-pow((p.y-3.5-1.4*sin(p.x*.018))/5.7,2.));
-  float middle=exp(-pow((p.y-12.-2.*b)/8.8,2.));
-  float high=exp(-pow((p.y-24.)/13.,2.))*smoothstep(180.,330.,-p.z)*.19;
-  float density=low*(.10+.90*smoothstep(.28,.72,a))+middle*(.05+.60*smoothstep(.38,.77,b))+high;
-  optical+=remote*density*travel/8.*.011;
+  float bank=noise(drift*vec3(.009,.018,.017)+vec3(5.,1.,8.));
+  float curl=noise(drift*vec3(.025,.047,.031)+vec3(12.,6.,2.));
+  float h=(p.y-6.-9.*(bank-.5))/(9.+10.*curl);
+  lake+=remote*exp(-h*h)*(.24+.76*smoothstep(.15,.81,bank*.68+curl*.32));
  }
- float base=exp(-pow((point.y-4.)/11.,2.))*smoothstep(110.,280.,-point.z)*.13;
- float veil=clamp((1.-exp(-optical)+base)*atmosphereAmount,0.,.73);
- vec3 fog=mix(natural_horizon,natural_fog,.25+.15*sin(point.z*.014));
- return mix(color,fog,veil);
+ optical+=lake*travel*.000093;
+ vec3 air=mix(natural_fog,natural_horizon,smoothstep(520.,1480.,travel));
+ return mix(color,air,1.-exp(-optical*atmosphereAmount));
 }`;

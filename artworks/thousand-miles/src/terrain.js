@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {naturalPalette} from './natural-palette.js';
-import {buildRockFields,sampleRock} from './rock-form.js';
+import {buildRockFields,sampleRock,reliefNoise} from './rock-form.js';
 export const WATER=0;
 import {peaks,referenceToWorld} from './mountain-shapes.js';
-import {shoreDistanceExact,shoreDistanceGLSL,shoreRegions,distantRidgeTraces,referenceGround} from './reference-composition.js';
+import {shoreDistanceExact,shoreDistanceGLSL,shoreRegions,distantRidgeTraces} from './reference-composition.js';
 export {shoreDistanceMap} from './reference-composition.js';
-import {lowlandRelief,foothills} from './lowlands.js';
+import {lowlandRelief,foothills,spurHeight} from './lowlands.js';
 export {peaks};
 export function smoothstep(a,b,x){let t=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}
 // Retained alignment guides for bridge landings and sparse detail sampling.
@@ -18,17 +18,18 @@ export function riverCenter(z){return (leftEdge(z)+rightEdge(z))/2;}
 export function riverWidth(z){return (rightEdge(z)-leftEdge(z))/2;}
 export const shoreGLSL=shoreDistanceGLSL;
 export const bridgeBanks={left:[leftEdge(45)-1.5,2.30,45],right:[rightEdge(46)+1.5,2.30,46]};
-const peakFields=buildRockFields(peaks);
+const peakFields=buildRockFields();
 function rawTerrainInfo(x,z){
  const d=bankDistance(x,z),shore=smoothstep(-3.5,3.5,d);
- const fine=.09*Math.sin(x*.83+z*.28)+.08*Math.sin(z*.9-x*.45);
+ const chips=reliefNoise(x*.48,z*.48),beds=reliefNoise(x*.11,z*.17);
+ const fine=.18*chips+.37*beds;
  let h=-1.3+shore*(2.6+fine+.18*Math.sin(x*.14+z*.08)),rel=0,mh=0,runner=0,fold=0,rock=[0,0,0,0];
- const relief=lowlandRelief(x,z)*.52*smoothstep(1,18,d),lowHill=-1.3+shore*(2.6+relief+fine*.5);
+ const relief=(lowlandRelief(x,z)*.57+spurHeight(x+beds*1.5,z+chips)*(.91+.18*beds+.11*chips))*smoothstep(.2,11,d),lowHill=-1.3+shore*(2.6+relief+fine*.5);
  if(lowHill>h){h=lowHill;rel=.08+Math.min(.39,relief*.043);}
  for(const field of peakFields){
   if(Math.abs(x-field.x)>field.wx*2.7||Math.abs(z-field.z)>field.wz*2.7)continue;
   const info=sampleRock(field,x,z),v=info.height;
-  if(v>mh){runner=mh;mh=v;rel=field.i===26?.28+.72*info.relative:info.relative;fold=info.kind>0?.35:0;rock=[info.seam,info.cross,info.seed,[0,16].includes(field.i)?-1:info.kind];}else runner=Math.max(runner,v);
+  if(v>mh){runner=mh;mh=v;rel=field.i===26?.28+.72*info.relative:info.relative;fold=info.kind>0?.35:0;rock=[info.seam,info.cross,info.seed,[0,16,31,32].includes(field.i)?-1:info.kind];}else runner=Math.max(runner,v);
  }
  if(mh-1.65>h){h=mh-1.65+fine*.12;rock[0]=Math.max(rock[0],(1-smoothstep(0,3.6,mh-runner))*.85);}else{rel=relief>.12?.08+Math.min(.39,relief*.043):0;rock=[0,0,0,0];}
 
@@ -38,29 +39,69 @@ function rawTerrainInfo(x,z){
  h=THREE.MathUtils.lerp(-5,h,rim);
  return{height:h,relative:rel,shore:Math.max(0,1-Math.abs(d)/10),fold,rock};
 }
-export const settlementSites=[[-120,-23],[-110,-31],[-102,-19],[-30,18],[-34,5],[100,-13],[112,-20],[115,18],[-46,-14]];
+export const moorings=[[41,48,.12],[34,51,-.22]];
+export const settlementSites=[[-119,-16],[-111,-9],[-100,-10],[-36,18],[-39,6],[94,-16],[111,-11],[119,14],[-50,-9]];
 const plateaus=settlementSites.map(([x,z])=>({x,z,y:Math.min(rawTerrainInfo(x,z).height+.10,bankDistance(x,z)<13?5.6:12)}));
-function ungradedInfo(x,z){const info=rawTerrainInfo(x,z);for(const p of plateaus){const d=Math.hypot(x-p.x,z-p.z),blend=1-smoothstep(3.2,6.5,d);info.height=THREE.MathUtils.lerp(info.height,p.y,blend);info.relative*=1-blend*.82;info.fold*=1-blend;}return info;}
+function ungradedInfo(x,z){const info=rawTerrainInfo(x,z);for(const p of plateaus){const d=Math.hypot(x-p.x,z-p.z),blend=1-smoothstep(4.6,8.2,d);info.height=THREE.MathUtils.lerp(info.height,p.y,blend);info.relative*=1-blend*.82;info.fold*=1-blend;}return info;}
 export const ungradedTerrainHeight=(x,z)=>ungradedInfo(x,z).height;
-const roadPoint=p=>{const q=referenceGround(p,2.7);return[q.x,Math.max(2.3,Math.min(5.2,ungradedInfo(q.x,q.y).height)),q.y];};
+// Authored [x, height, z] stations follow the shoulders of the terrain.
+// Each route is one continuous curve, from a tangent at the bridge deck
+// through the village and up to a pass hidden behind the facing slope.
 export const approachRoads=[
- {name:'Left bank wooded road',width:1.8,controls:[bridgeBanks.left,...[[764,704],[744,705],[710,690],[703,677],[692,652],[690,628]].map(roadPoint)]},
- {name:'Right terrace footpath',width:1.8,controls:[bridgeBanks.right,...[[1340,708],[1370,686],[1416,658],[1446,630],[1485,600],[1536,583]].map(roadPoint)]}
-].map(road=>{const curve=new THREE.CatmullRomCurve3(road.controls.map(p=>new THREE.Vector3(...p)),false,'centripetal'),count=Math.ceil(curve.getLength()/.7);return{...road,curve,samples:Array.from({length:count+1},(_,j)=>curve.getPointAt(j/count))};});
+ {name:'Left bank wooded road',width:1.95,controls:[
+  bridgeBanks.left,[-14,2.29,44.96],[-18,2.02,44],[-22,1.79,40],[-25,1.7,34],
+  [-26,1.88,28],[-29.8,2.16,22],[-30.5,2.68,16],[-33,3.61,10],
+  [-33.7,4.52,5],[-35.6,4.86,-2],[-36,4.56,-7],[-39,4.14,-11],
+  [-43.5,3.94,-12.6],[-48,3.73,-15],[-53,3.61,-16.7],[-57,3.17,-18.3],
+  [-64,2.28,-20],[-74,2.4,-20],[-82,4,-17],[-87,3.42,-13],[-90,2.54,-7],[-96,2.36,-3.5],
+  [-103,2.85,-3],[-110,2.94,-2.9],[-118,3.3,-5.6],[-124.5,3.66,-12],
+  [-124.7,3.72,-17.3],[-122.55,4.65,-21.5],[-120.7,6.02,-26],[-121.4,6.55,-32],
+  [-122.7,5.83,-36],[-124.4,3.78,-42],[-129,2.23,-48]
+ ]},
+ {name:'Right terrace footpath',width:1.95,controls:[
+  bridgeBanks.right,[58,2.27,46.03],[61,1.96,43.7],[62.4,1.8,38.2],[66,2.07,32],
+  [73,2.72,27],[77,3.04,22],[78,3.08,15],[81,2.63,9],[89,1.98,3],
+  [94,1.8,-4],[102,1.73,-10],[105,1.83,-16],[110,2.22,-21],[114,2.58,-28],
+  [119,2.22,-36],[129,1.65,-39],[134,1.66,-46],[132,2.56,-56],
+  [134,3.57,-63],[138,5.48,-69],[141,6.52,-68],[143,7.25,-62],[145,8.01,-62],
+  [145,8.88,-68],[141,9.12,-78],[136,9,-84],[129,6.85,-85],
+  [124,5.12,-84],[119,3.24,-89],[118,2.02,-97],[113,1.75,-105]
+ ]}
+].map(road=>{
+ const curve=new THREE.CatmullRomCurve3(road.controls.map(p=>new THREE.Vector3(...p)),false,'centripetal');
+ const length=curve.getLength(),count=Math.ceil(length/.38);
+ const samples=curve.getSpacedPoints(count);
+ const widths=samples.map((p,i)=>{
+  const d=length*i/count;
+  const landing=1.12*(1-smoothstep(0,7,d));
+  const trail=smoothstep(24,105,d);
+  return landing+road.width-.86*trail+.14*reliefNoise(p.x*.41,p.z*.41);
+ });
+ return {...road,curve,samples,widths};
+});
 const roadBins=new Map();
 for(const road of approachRoads)for(let i=1;i<road.samples.length;i++){
- const a=road.samples[i-1],b=road.samples[i],record={a,b,road};
+ const a=road.samples[i-1],b=road.samples[i],record={a,b,road,width:road.widths[i-1]};
  for(let x=Math.floor((Math.min(a.x,b.x)-5)/8);x<=Math.floor((Math.max(a.x,b.x)+5)/8);x++)for(let z=Math.floor((Math.min(a.z,b.z)-5)/8);z<=Math.floor((Math.max(a.z,b.z)+5)/8);z++){const key=x+','+z;if(!roadBins.has(key))roadBins.set(key,[]);roadBins.get(key).push(record);}
 }
 export function nearestRoad(x,z){
- let distance=Infinity,height=0,road=null;
- for(const s of roadBins.get(Math.floor(x/8)+','+Math.floor(z/8))||[]){const dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,t=THREE.MathUtils.clamp(((x-s.a.x)*dx+(z-s.a.z)*dz)/(dx*dx+dz*dz),0,1),d=Math.hypot(x-s.a.x-dx*t,z-s.a.z-dz*t);if(d<distance){distance=d;height=THREE.MathUtils.lerp(s.a.y,s.b.y,t);road=s.road;}}
- return{distance,height,road};
+ let distance=Infinity,height=0,road=null,width=0;
+ for(const s of roadBins.get(Math.floor(x/8)+','+Math.floor(z/8))||[]){const dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,t=THREE.MathUtils.clamp(((x-s.a.x)*dx+(z-s.a.z)*dz)/(dx*dx+dz*dz),0,1),d=Math.hypot(x-s.a.x-dx*t,z-s.a.z-dz*t);if(d<distance){distance=d;height=THREE.MathUtils.lerp(s.a.y,s.b.y,t);road=s.road;width=s.width;}}
+ return{distance,height,road,width};
 }
-export function terrainInfo(x,z){const info=ungradedInfo(x,z),road=nearestRoad(x,z),blend=1-smoothstep(.95,2.6,road.distance);if(blend>0){info.height=THREE.MathUtils.lerp(info.height,road.height,blend);info.relative*=1-blend;info.fold*=1-blend;}return info;}
-// Keep the original core's vertex spacing and sample locations exactly;
-// append columns/rows around it so the traced mountain crests stay intact.
-export const terrainBounds={nx:580,nz:510,x0:-300-610/460*60,x1:310+610/460*60,z0:-360,z1:-360+490/360*510};
+export function terrainInfo(x,z){
+ const info=ungradedInfo(x,z),road=nearestRoad(x,z);
+ if(!road.road)return info;
+ const half=road.width*.5;
+ const blend=1-smoothstep(half+.43,half+2.12,road.distance);
+ info.height=THREE.MathUtils.lerp(info.height,road.height,blend);
+ info.relative*=1-blend*.62;
+ info.fold*=1-blend;
+ return info;
+}
+// Finer samples reduce stair steps on the narrow rock shoulders. All roots
+// and brush ribbons interpolate the triangles from this same grid.
+export const terrainBounds={nx:870,nz:765,x0:-300-610/460*60,x1:310+610/460*60,z0:-360,z1:-360+490/360*510};
 const terrainGrid={...terrainBounds,heights:null},shoalGrids=[];
 export function terrainHeight(x,z){
  let height=gridHeight(terrainGrid,x,z);
@@ -78,11 +119,17 @@ function gridHeight(g,x,z){
 }
 function closedGrid(nx,nz,bounds,heightField,material,name,mineral=true){
  const [x0,x1,z0,z1]=bounds,p=[],uv=[],color=[],min=[],strata=[],idx=[];
+ const turf=new THREE.Color(naturalPalette.meadow),rush=new THREE.Color(naturalPalette.rush);
  const ochre=new THREE.Color(naturalPalette.earth),blue=new THREE.Color(naturalPalette.slate),green=new THREE.Color(naturalPalette.sage);
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
   const x=x0+(x1-x0)*i/nx,z=z0+(z1-z0)*j/nz,info=heightField(x,z),h=info.height;
   p.push(x,h,z);uv.push(x*.1,z*.1);min.push(info.relative||0,info.shore||0,info.fold||0);strata.push(...(info.rock||[0,0,0,0]));
-  const relative=(info.relative||0)+(info.fold||0)*.24,c=ochre.clone().lerp(green,smoothstep(.18,.50,relative)).lerp(blue,smoothstep(.57,.91,relative));color.push(c.r,c.g,c.b);
+  const relative=info.relative||0,blueWeight=info.rock?.[2]??.5,c=ochre.clone().lerp(green,smoothstep(.08,.49,relative)).lerp(blue,smoothstep(.36,.89,relative+.43*(blueWeight-.5))*smoothstep(.03,.68,blueWeight));
+  if(mineral){
+   const meadow=rush.clone().lerp(turf,smoothstep(.25,4.2,h));
+   c.lerp(meadow,(1-smoothstep(2.5,11,h))*(.6+.15*reliefNoise(x*.12,z*.12)));
+  }
+  color.push(c.r,c.g,c.b);
  }
  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+2,d=a+nx+1;idx.push(a,c,b,a,d,c);}
  const edge=[];for(let i=0;i<=nx;i++)edge.push(i);for(let j=1;j<=nz;j++)edge.push(j*(nx+1)+nx);for(let i=nx-1;i>=0;i--)edge.push(nz*(nx+1)+i);for(let j=nz-1;j>0;j--)edge.push(j*(nx+1));
@@ -97,19 +144,26 @@ export function buildTerrain(m){
  const group=new THREE.Group();group.name='Connected mineral mountains and shores';const mountains=new THREE.Group();mountains.name='Complete mineral terrain, low foothills and distant shores';mountains.userData.lowlandFoothills=foothills;group.add(mountains);
  const land=closedGrid(terrainGrid.nx,terrainGrid.nz,[terrainGrid.x0,terrainGrid.x1,terrainGrid.z0,terrainGrid.z1],terrainInfo,m.terrain,'Blue-green mountain terrain');mountains.add(land);
  const heights=new Float32Array((terrainGrid.nx+1)*(terrainGrid.nz+1));for(let i=0;i<heights.length;i++)heights[i]=land.geometry.attributes.position.getY(i);terrainGrid.heights=heights;
- const water=new THREE.Mesh(new THREE.PlaneGeometry(1800,2200,1,1).rotateX(-Math.PI/2),m.water);water.position.set(0,WATER,-400);water.name='Broad olive lake';water.receiveShadow=true;group.add(water);
+ const water=new THREE.Mesh(new THREE.PlaneGeometry(1800,2200,1,1).rotateX(-Math.PI/2),m.water);water.position.set(0,WATER,-400);water.name='Broad jade lake';water.receiveShadow=true;group.add(water);
  const far=new THREE.Group();far.name='Traced distant ridges and separated jade shoals';const records=[],fields=[];
- for(const [k,spec]of distantRidgeTraces.entries()){
+ for(const spec of distantRidgeTraces){
   const nodes=spec.trace.map(p=>referenceToWorld(p,spec.z)),taper=65,x0=nodes[0].x-taper,x1=nodes.at(-1).x+taper;
   const field=(x,z)=>{
    let top=-5;
-   for(let j=1;j<nodes.length;j++){const a=nodes[j-1],b=nodes[j];if(x<a.x||x>b.x)continue;const t=(x-a.x)/(b.x-a.x);top=a.y+(b.y-a.y)*t-1.65;break;}
+   for(let j=1;j<nodes.length;j++){const a=nodes[j-1],b=nodes[j];if(x<a.x||x>b.x)continue;const t=(x-a.x)/(b.x-a.x);// Keep the traced endpoints while breaking the connecting arcs.
+    const rough=reliefNoise(x*.087,spec.z*.025)+.47*reliefNoise(x*.31,spec.z*.11);
+    top=a.y+(b.y-a.y)*t-1.65+Math.sin(Math.PI*t)*rough*2.1;break;}
    if(x<nodes[0].x)top=-5+(nodes[0].y-1.65+5)*smoothstep(x0,nodes[0].x,x);
    if(x>nodes.at(-1).x)top=-5+(nodes.at(-1).y-1.65+5)*(1-smoothstep(nodes.at(-1).x,x1,x));
-   const u=Math.abs(z-spec.z)/(z>spec.z?spec.front:spec.back),profile=Math.max(0,1-u*u)**2;
-   return{height:-5+(top+5)*profile,relative:profile,shore:0};
+   const u=Math.abs(z-spec.z)/(z>spec.z?spec.front:spec.back);
+   const streak=x*.039+u*.85+.32*reliefNoise(x*.052,z*.037);
+   const fold=reliefNoise(streak,z*.019)+.37*reliefNoise(streak*3,z*.033);
+   const v=THREE.MathUtils.clamp(u+.18*Math.sin(Math.PI*u)*fold,0,1);
+   const profile=(1-v*v)**2;
+   const strength=smoothstep(0,16,top)*smoothstep(x0,nodes[0].x+22,x)*(1-smoothstep(nodes.at(-1).x-30,x1,x));
+   return{height:-5+(top+5)*profile,relative:profile*strength,fold:.5+.35*fold,shore:0};
   };
-  fields.push(field);far.add(closedGrid(300,64,[x0,x1,spec.z-spec.back,spec.z+spec.front],field,m[k===2?'rangeMiddle':'rangeFar'],spec.name,false));
+  fields.push(field);far.add(closedGrid(420,64,[x0,x1,spec.z-spec.back,spec.z+spec.front],field,m[spec.z> -800?'rangeMiddle':'rangeFar'],spec.name,false));
   records.push({name:spec.name,centerZ:spec.z,closedVolume:true,trace:spec.trace});
  }
  // Shoals lie beyond the main mesh. Their thin rounded volumes share the

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
+import {reliefNoise} from './rock-form.js';
 import {referenceGroundDepth,referenceToWorld} from './mountain-shapes.js';
 
 // Hand-read water contacts and grove roots in the unchanged 1779 x 801 photo.
 // These are editable ground plans, not textures or camera-facing image cards.
 export const shoreTraces=[
- {name:'Left mountain promontory',points:[[-240,425],[358,431],[410,465],[445,501],[462,535],[494,555],[554,570],[608,593],[642,629],[707,652],[735,678],[776,687],[828,695],[845,704],[815,726],[776,737],[745,745],[802,761],[861,780],[807,788],[746,779],[674,787],[614,771],[556,778],[479,752],[387,751],[298,767],[215,758],[136,745],[44,741],[-240,752]]},
- {name:'Right overlapping terraces',points:[[1910,394],[1493,405],[1392,437],[1306,455],[1226,473],[1130,475],[1033,476],[980,491],[895,511],[933,520],[1046,524],[1108,532],[1090,543],[1040,549],[1084,565],[1175,575],[1257,579],[1283,594],[1260,608],[1228,618],[1221,635],[1167,651],[1185,673],[1230,687],[1194,702],[1107,715],[1147,724],[1232,731],[1314,736],[1361,748],[1420,744],[1460,755],[1524,738],[1579,733],[1630,753],[1704,773],[1820,769],[1910,720]]},
+ {name:'Left mountain promontory',points:[[-240,425],[358,431],[410,465],[445,501],[462,535],[494,555],[554,570],[608,593],[642,629],[707,652],[735,678],[776,687],[828,695],[845,704],[815,726],[776,737],[745,745],[802,761],[861,780],[807,788],[746,779],[674,787],[614,771],[556,778],[479,752],[387,751],[298,767],[215,758],[136,745],[44,741],[-64,755],[-91,731],[-136,718],[-185,733],[-224,693],[-276,664],[-270,619],[-208,589],[-245,553],[-280,513]]},
+ {name:'Right overlapping terraces',points:[[1910,394],[1493,405],[1392,437],[1306,455],[1226,473],[1130,475],[1033,476],[980,491],[895,511],[933,520],[1046,524],[1108,532],[1090,543],[1040,549],[1084,565],[1175,575],[1257,579],[1283,594],[1260,608],[1228,618],[1221,635],[1167,651],[1185,673],[1230,687],[1194,702],[1107,715],[1147,724],[1232,731],[1314,736],[1361,748],[1420,744],[1460,755],[1524,738],[1579,733],[1630,753],[1704,773],[1820,769],[1927,753],[1985,723],[1963,690],[2021,664],[1990,603],[2040,537]]},
  {name:'Far jade shoal',points:[[472,414],[541,402],[652,398],[759,402],[850,414],[822,423],[713,429],[603,426],[523,428]]},
  {name:'Middle jade shoal',points:[[505,392],[605,382],[715,381],[808,389],[841,394],[760,401],[642,397],[547,399]]},
- {name:'Remote narrow shoal',points:[[398,363],[506,351],[591,350],[645,343],[672,350],[787,354],[839,362],[763,372],[651,369],[541,375],[453,370]]},
+ {name:'Remote narrow shoal',points:[[398,363],[506,356],[591,357],[645,350],[672,351],[787,358],[839,362],[763,365],[651,362],[541,372],[453,366]]},
 ];
 export function referenceGround(point,height=0){const z=referenceGroundDepth(point[1],height),p=referenceToWorld(point,z);return new THREE.Vector2(p.x,z);}
 // Smooth each authored curve in the painting plane before converting to a
@@ -28,7 +29,10 @@ function polygonDistance(x,z,region){
  }
  return Math.sqrt(d)*(inside?1:-1);
 }
-export function shoreDistanceExact(x,z){let d=-32;for(const region of shoreRegions)d=Math.max(d,polygonDistance(x,z,region));return Math.min(32,d);}
+export function shoreDistanceExact(x,z){let d=-32;for(const region of shoreRegions)d=Math.max(d,polygonDistance(x,z,region));// Break short sections of the waterline without shifting the traced bays.
+ const weather=.77*reliefNoise(.16*x,.15*z)+.39*reliefNoise(.47*x,.44*z);
+ const scale=1+Math.min(4,Math.max(0,(-z-85)/90));
+ return Math.max(-32,Math.min(32,d+weather*scale));}
 // A shared distance atlas keeps terrain, shallow washes and wet edges on the
 // same curving coast, with one texture lookup rather than hundreds of edges
 // per water fragment. It stores distances only; no source pixels are sampled.
@@ -65,7 +69,11 @@ export const groveTraces=[
 
 // Separate unequal contours, traced from the source. No periodic horizon.
 export const distantRidgeTraces=[
- {name:'Low left horizon',z:-1120,front:85,back:65,trace:[[356,326],[410,318],[462,310],[492,312],[530,303],[568,301],[600,305],[632,319],[674,322],[714,329],[755,327],[791,316],[826,311],[849,291],[873,287],[896,295],[916,299],[943,292],[973,287],[1006,290]]},
- {name:'Right receding ridge',z:-1040,front:95,back:65,trace:[[1068,338],[1120,327],[1168,325],[1202,314],[1239,311],[1269,305],[1306,304],[1343,298],[1378,300],[1414,291],[1452,288],[1486,277],[1522,272],[1558,276]]},
- {name:'Broken middle shore ridge',z:-630,front:62,back:48,trace:[[880,367],[936,360],[993,355],[1033,360],[1078,351],[1114,353],[1140,349],[1160,358],[1191,353],[1227,330],[1257,320],[1287,325],[1311,320],[1342,329],[1369,337],[1397,348]]},
+ {name:'Low left horizon',z:-1120,front:85,back:65,trace:[[356,326],[410,318],[462,310],[492,312],[530,303],[568,301],[600,305],[632,313],[674,318],[714,322],[755,321],[791,316],[826,311],[849,291],[865,286],[874,287],[896,295],[916,299],[943,295],[973,292],[1006,294],[1048,301],[1092,316]]},
+ {name:'Right receding ridge',z:-1040,front:95,back:65,trace:[[1068,338],[1120,327],[1168,325],[1202,314],[1239,311],[1269,305],[1306,304],[1343,298],[1378,300],[1414,291],[1452,288],[1486,277],[1522,272],[1543,273],[1558,276],[1585,294],[1606,317]]},
+ {name:'Broken middle shore ridge',z:-630,front:62,back:48,trace:[[880,367],[936,360],[993,355],[1033,360],[1078,351],[1114,353],[1140,349],[1160,358],[1191,353],[1227,330],[1257,320],[1274,317],[1287,325],[1311,320],[1342,329],[1369,337],[1397,348]]},
+ // The interleaved slopes end at different depths in the lake haze.
+ {name:'Fold below the western ridge',z:-905,front:67,back:50,trace:[[393,333],[433,326],[458,320],[477,310],[495,309],[515,313],[537,309],[566,313],[597,318],[620,317],[648,325],[696,327],[720,323],[742,321],[788,339]]},
+ {name:'Reed island foothills',z:-733,front:56,back:41,trace:[[419,363],[462,356],[510,350],[541,352],[566,345],[603,344],[641,348],[674,341],[685,337],[709,339],[727,343],[763,344],[810,357],[851,362]]},
+ {name:'Inner eastern fold',z:-522,front:48,back:38,trace:[[1108,382],[1153,376],[1180,369],[1204,362],[1231,356],[1259,345],[1276,342],[1297,347],[1321,356],[1348,359],[1388,373]]},
 ];

@@ -3,11 +3,13 @@ import {random} from './materials.js';
 import {terrainHeight,shoreGLSL,shoreDistanceMap,peaks} from './terrain.js';
 import {naturalPalette,naturalColorsGLSL,naturalTerrainGLSL} from './natural-palette.js';
 import {foothills} from './lowlands.js';
-import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=8';
-import {pigmentGlazes} from './glazes.js?v=8';
+import {windVertex,createWaterStrokes,createInkSky,atmosphereFragment} from './effects.js?v=12';
+import {pigmentGlazes} from './glazes.js?v=12';
 import {lakeFlowGLSL,foliageGlazeGLSL,shoreWashGLSL} from './ink-flow.js';
 
 import {createTonalBrushMaps,washFunctions} from './wash.js?v=5';
+import {trailMap,trailGLSL} from './roads.js';
+import {contactMap,contactGLSL} from './contact-wash.js';
 import {mountainBrushStudy} from './brush-study.js';
 
 // Separate glaze, dry mark, contour, and paper layers. All seeds are fixed.
@@ -68,12 +70,14 @@ void main(){
  vec4 eye=viewMatrix*vec4(wp,1.);distanceToEye=-eye.z;gl_Position=projectionMatrix*eye;
 }`;
 const fragment=`
-uniform vec3 paper,pigment;uniform float category,density,brushAmount,layerAmount,mistAmount,detailKind,rangeLevel,clockSeconds,waterMotion,foliageAmount,foldBrushAmount,mineralStudyAmount;uniform sampler2D atlas,foliageMap,toneLight,toneMiddle,toneDark;uniform float washAmount;
+uniform vec3 paper,pigment;uniform float category,density,brushAmount,layerAmount,detailKind,rangeLevel,clockSeconds,waterMotion,foliageAmount,foldBrushAmount,mineralStudyAmount;uniform sampler2D atlas,foliageMap,toneLight,toneMiddle,toneDark;uniform float washAmount;
 varying vec3 wp;varying vec3 wn;varying vec3 tint;varying float distanceToEye;varying vec3 restPoint;varying vec2 brushUv;varying vec3 mineralField;varying vec4 rockField;
 varying vec4 plantRoot;
 ${noise}
 ${naturalColorsGLSL}
 ${shoreGLSL}
+${contactGLSL}
+${trailGLSL}
 ${lakeFlowGLSL}
 ${foliageGlazeGLSL}
 float strokes(vec2 p){return 1.-texture2D(atlas,p).r;}
@@ -106,24 +110,41 @@ void main(){
   #endif
   float seams=noise(vec3(restPoint.x*.45+restPoint.y*.12,restPoint.y*.10,restPoint.z*.48));
   ink+=.12*form+.09*smoothstep(.5,.8,seams)*(1.-abs(n.y));
-  float rel=detailKind>8.5&&detailKind<9.5?.23+broad*.55:mineralField.x;
+  float rel=detailKind>8.5&&detailKind<9.5?.27+broad*.18+.42*max(0.,n.y):mineralField.x;
   float wash=noise(restPoint*vec3(.18,.08,.17)),grain=noise(restPoint*vec3(.55,.15,.48));
   rel+=(wash-.5)*.16+(grain-.5)*.055;
   // The reference separates light malachite facets from blue shadowed
   // shoulders. This low-frequency painted shading follows 3D rock normals.
   float lit=smoothstep(-.55,.72,dot(n,normalize(vec3(-.72,.20,.66))));
-  float face=clamp(lit*.62+(1.-smoothstep(-.45,.55,rockField.y))*.38,0.,1.);
-  face=.23+.26*smoothstep(.25,.39,face+(wash-.5)*.20)+.31*smoothstep(.56,.70,face+(grain-.5)*.16);
+  float face=clamp(.77*lit+.23*(1.-abs(rockField.y)),0.,1.);
+  face=.11+.79*smoothstep(.10,.97,face+(wash-.5)*.24);
   hue=naturalTerrain(rel,face,wash,grain,n);
   float saturation=1.+max(0.,layerAmount-1.)*.22;hue=max(vec3(.002),mix(vec3(dot(hue,vec3(.2126,.7152,.0722))),hue,saturation));
   float cleft=rockField.x*(.30+.70*noise(restPoint*vec3(.42,.15,.39)))*(1.-abs(n.y));
   hue=mix(hue,natural_cleft,cleft*.58*layerAmount);
-  float distant=1.-smoothstep(-315.,-155.,restPoint.z);if(abs(restPoint.x)<85.&&restPoint.z<-135.&&restPoint.z>-210.)distant*=.12;
-  float tower=max(1.-step(-.5,rockField.w),smoothstep(180.,235.,restPoint.x)*smoothstep(200.,245.,-restPoint.z));
-  vec3 remoteHue=mix(natural_earth,natural_sandstone,.30+.25*rel);remoteHue=mix(remoteHue,natural_fog,tower*.32);
-  hue=mix(hue,remoteHue,max(distant*.18,tower*.94));
   ink=.985;
-  if(rangeLevel>.5){hue=mix(natural_leaves,natural_fog,.42+rangeLevel*.10);ink=.70/(rangeLevel*.30)*smoothstep(.04,.60,mineralField.x);}
+  // The remote towers have dark, cool caps. Dilute the descending wash
+  // in the same air as the foothills, leaving a few broken creases.
+  float tower=smoothstep(.0,.95,-rockField.w);
+  float frost=noise(restPoint*vec3(.065,.034,.08));
+  float summit=smoothstep(.58,1.04,rel+(frost-.5)*.26);
+  float edge=smoothstep(.82,.99,rel+.075*(grain-.5));
+  vec3 remote=mix(natural_fog,mix(natural_cleft,natural_rock,.48*face),.09+(.54+.27*frost)*summit);
+  remote*=1.-.27*edge*(1.-face*.6);
+  // The central island keeps its mineral blue above a pale jade foot.
+  float island=smoothstep(170.,221.,-restPoint.z)*(1.-smoothstep(145.,165.,abs(restPoint.x)))*smoothstep(.1,.9,rockField.w);
+  float blueCrest=smoothstep(.23,.66,rel+.22*(frost-.5));
+  hue=mix(hue,mix(natural_rock,natural_slate,.66+.30*(1.-face)),island*(.34+.64*blueCrest)*clamp(layerAmount,0.,1.));
+  hue+=island*blueCrest*vec3(.0,.036,.129);
+  hue=mix(hue,remote,tower);
+  if(rangeLevel>.5){
+   float crest=smoothstep(.13,1.,mineralField.x+.23*(frost-.5));
+   float turn=.14+.36*n.x+.22*wash+.33*mineralField.z;
+   vec3 ridge=mix(natural_cleft,natural_rock,turn*.74);
+   hue=mix(natural_fog,ridge,.06+.89*crest);
+   hue*=1.-.26*crest*(1.-mineralField.z);
+   ink=.96;
+  }
 
  }else if(category<1.5){
   // Foliage: merged washes and sparse pigment dots, not outlines on every leaf.
@@ -159,20 +180,34 @@ void main(){
  // A second, uneven glaze is attached to surfaces, not the viewport or the clock.
  color=mix(color,color*vec3(.97,.96,.94),(.12+medium*.11)*brushAmount);
  color=layeredPigment(color,n,form,broad,medium,mark);
- if(category<.5&&rockField.w<-.5)color=mix(color,paper,.40);
- color=coloredInkWash(color,n);
+
+ color=mix(coloredInkWash(color,n),color,.89*smoothstep(.0,.95,-rockField.w));
  #ifdef MOUNTAIN_BRUSH_STUDY
  color=mountainMineralStudy(color,n,broad);
  #endif
  if(category>.5&&category<1.5)color=layeredFoliage(color,n);
- if(category>3.5&&category<4.5)color=mix(color,natural_horizon,smoothstep(420.,1050.,distanceToEye));
- float mist=1.-exp(-pow(max(distanceToEye-23.,0.)*mistAmount,1.55));
- // Deliberate lost edges in the distance make space through blank paper.
- float veilWeight=category>.5&&category<1.5?.62:category>2.5&&category<3.5?.75:1.;
- if(category<.5)veilWeight=mix(.35,.10,smoothstep(5.,18.,restPoint.y));
- if(category>3.5&&category<4.5)veilWeight=.28;
- if(rangeLevel>.5)veilWeight=.43+rangeLevel*.11;
- color=mix(color,paper,clamp(mist*veilWeight,0.,.88));
+
+ if(category<.5&&rangeLevel<.5&&detailKind<.5){
+  // One continuous earthen wash over the same surface as the hills.
+  float wear=trailWear(restPoint.xz);
+  float dust=noise(restPoint*vec3(3.4,.4,3.4));
+  float soilPatch=noise(restPoint*vec3(.52,.3,.52));
+  float edge=clamp(wear+(medium-.5)*.39+(dust-.5)*.35+(soilPatch-.5)*.24,0.,1.);
+  float tread=smoothstep(.16,.94,edge)*smoothstep(0.,.25,wear);
+  vec3 soil=mix(natural_earth,natural_path,.14+.33*broad+.21*dust+.30*soilPatch);
+  soil*=.83+.23*medium+.14*dust;
+  color=mix(color,soil,(.64+.24*soilPatch)*tread);
+  color*=1.-.69*contact(restPoint.xz)*(.67+.33*broad);
+ }
+ if(category>3.5&&category<4.5){
+  vec2 waterUV=restPoint.xz;
+  waterUV.x+=.24*(noise(vec3(advectLake(waterUV,clockSeconds)*vec2(.34,2.3),3.))-.5);
+  color*=1.-.67*contact(waterUV);
+  // The distant lake reflects the pale sky between the jade shoals.
+  float reflection=smoothstep(130.,900.,distanceToEye);
+  color=mix(color,natural_fog,.53*reflection);
+ }
+ if(category>5.5)color=mineralField*(.62+.43*max(0.,dot(n,normalize(vec3(-.5,.9,.45)))));
  gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
 }`;
@@ -223,7 +258,12 @@ void main(){
  if(cat>.16&&cat<.28)darkLine=contour*.30;
  if(cat>.46&&cat<.58)darkLine*=.29;
  float breakInk=.5+.5*noise(p*vec3(2.8,1.3,2.8));
- float fade=1.-smoothstep(130.,650.,d)*.78;
+ float fade=1.-smoothstep(180.,860.,d)*.94;
+ if(cat<.16){
+  // Faint passes should dissolve below their tips without a dark cutout.
+  float remote=smoothstep(150.,225.,-p.z)*smoothstep(185.,226.,abs(p.x));
+  darkLine*=1.-remote*.90;
+ }
  if(mode<1.5){
   vec3 original=sRGBTransferEOTF(texture2D(baseline,vUv)).rgb;
   // Deliberately simple screen-space baseline: color mapping + image edges.
@@ -242,13 +282,14 @@ void main(){
  // The paper is the flat display medium; only this faint layer uses screen coordinates.
  float fiber=texture2D(paperMap,vUv*paperResolution/1024.).r;
  float stain=noise(vec3(vUv*vec2(6.,4.),.7));
- color*=1.+paperAmount*((fiber-.92)*.28+(stain-.5)*.055);
+ float weft=sin(vUv.y*paperResolution.y*1.52+.35*stain)*sin(vUv.x*paperResolution.x*1.81);
+ color*=1.+paperAmount*((fiber-.92)*.46+(stain-.5)*.042+weft*.013);
  gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
 }`;
 
-const categories={rangeNear:0,rangeMiddle:0,rangeFar:0,terrain:0,rocks:0,stone:0,leaves:1,leafSmall:1,reed:1,bark:2,darkBark:2,roof:3,timber:3,timberDark:3,plaster:3,path:5,water:4,sail:5,robe:5};
-const pigments={rangeNear:['#9b693d',.58],rangeMiddle:['#af7955',.50],rangeFar:['#c18d6d',.43],terrain:['#498da2',.85],rocks:['#4b9b9a',.85],stone:['#68654a',.35],leaves:[naturalPalette.leaves,.98],leafSmall:[naturalPalette.leafTips,.98],reed:['#708f60',.86],bark:[naturalPalette.bark,.90],darkBark:['#403b30',.98],roof:[naturalPalette.roof,.96],timber:[naturalPalette.timber,.96],timberDark:['#403922',.96],plaster:['#c7b99c',.90],path:['#a28d6f',.96],water:[naturalPalette.water,.98],sail:['#2e322a',.91],robe:['#6c6645',.64]};
+const categories={goose:6,rangeNear:0,rangeMiddle:0,rangeFar:0,terrain:0,rocks:0,stone:0,leaves:1,leafSmall:1,reed:1,bark:2,darkBark:2,roof:3,timber:3,timberDark:3,plaster:3,path:5,water:4,sail:5,robe:5};
+const pigments={goose:['#403933',1],rangeNear:['#9b693d',.58],rangeMiddle:['#af7955',.50],rangeFar:['#c18d6d',.43],terrain:['#498da2',.85],rocks:['#4b9b9a',.85],stone:['#68654a',.35],leaves:[naturalPalette.leaves,.98],leafSmall:[naturalPalette.leafTips,.98],reed:['#708f60',.86],bark:[naturalPalette.bark,.90],darkBark:['#403b30',.98],roof:[naturalPalette.roof,.96],timber:[naturalPalette.timber,.96],timberDark:['#403922',.96],plaster:['#c7b99c',.90],path:['#937045',.97],water:[naturalPalette.water,.98],sail:['#2e322a',.91],robe:['#6c6645',.64]};
 function terrainBrushLines(paper){
  const r=random(7129),points=[],weights=[],uv=[],indices=[];let segments=0,structuralCurves=0;
  // Narrow dry-brush ribbons follow the downhill field. Their width is in scene
@@ -307,7 +348,7 @@ function terrainBrushLines(paper){
   ribbon(path,.035+rLow()*.08,.19+rLow()*.26);
  }
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));geo.setAttribute('weight',new THREE.Float32BufferAttribute(weights,1));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);
- const mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,uniforms:{amount:{value:1},mist:{value:.006}},vertexShader:'attribute float weight;varying float w,d;varying vec2 brush;void main(){w=weight;brush=uv;vec4 eye=modelViewMatrix*vec4(position,1.);d=-eye.z;gl_Position=projectionMatrix*eye;}',fragmentShader:`uniform float amount,mist;varying float w,d;varying vec2 brush;void main(){float fade=exp(-pow(max(d-23.,0.)*mist,1.55));float edge=1.-smoothstep(.54,1.,abs(brush.y*2.-1.));float hairs=.63+.22*sin(brush.y*29.+sin(brush.x*12.)*.8);float dry=.55+.45*smoothstep(-.7,.6,sin(brush.x*47.+brush.y*11.));float taper=pow(max(0.,sin(brush.x*3.14159)),.35);gl_FragColor=vec4(.015,.035,.020,w*amount*fade*edge*hairs*dry*taper);
+ const mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,uniforms:{amount:{value:1},mist:{value:.006}},vertexShader:'attribute float weight;varying float w,d;varying vec2 brush;void main(){w=weight;brush=uv;vec4 eye=modelViewMatrix*vec4(position,1.);d=-eye.z;gl_Position=projectionMatrix*eye;}',fragmentShader:`uniform float amount,mist;varying float w,d;varying vec2 brush;void main(){float fade=exp(-pow(max(d-23.,0.)*mist,1.55));float edge=1.-smoothstep(.54,1.,abs(brush.y*2.-1.));float hairs=.78+.21*sin(brush.y*29.+sin(brush.x*12.)*.8);float dry=.65+.35*smoothstep(-.7,.6,sin(brush.x*47.+brush.y*11.));float taper=pow(max(0.,sin(brush.x*3.14159)),.35);gl_FragColor=vec4(.015,.035,.020,w*amount*fade*edge*hairs*dry*taper);
  #include <colorspace_fragment>
  }`});
  const lines=new THREE.Mesh(geo,mat);lines.name='Surface-following mountain dry-brush ribbons';lines.userData.strokeSegments=segments;lines.userData.structuralCurves=structuralCurves;lines.visible=false;return lines;
@@ -315,21 +356,23 @@ function terrainBrushLines(paper){
 export function createInkLab(valley){
  const {renderer,model,scene,camera}=valley;
  const settings={mode:'ink',foldBrush:0,mineralStudy:0,brush:1,layers:1,wash:1,foliage:.9,shore:1,lines:1.05,ranges:true,paper:1,mist:.0013,wind:.55,water:.8,atmosphere:.90,motion:true,seconds:0};
+ const groundInk=contactMap(model),trailInk=trailMap();
  const paper=new THREE.Color(naturalPalette.paper),atlas=brushAtlas(),foliageMap=foliageAtlas(),paperMap=paperTexture(),tonalBrush=createTonalBrushMaps(),inkMaterials=new Map(),dataMaterials=new Map();
  for(const [name,base] of Object.entries(model.materials)){
-  const cat=categories[name],pigment=pigments[name],vegetation=['leaves','leafSmall','reed','bark','darkBark'].includes(name)?1:0,detailKind={leaves:1,leafSmall:2,bark:3,darkBark:3,roof:4,timber:5,timberDark:5,plaster:6,water:7,reed:8,rocks:9}[name]||0;
-  const mat=new THREE.ShaderMaterial({name:'Ink brush · '+name,side:base.side,uniforms:{shoreDistanceMap:{value:shoreDistanceMap},paper:{value:paper},pigment:{value:new THREE.Color(pigment[0])},category:{value:cat},rangeLevel:{value:({rangeNear:1,rangeMiddle:2,rangeFar:3}[name]||0)},density:{value:pigment[1]},brushAmount:{value:1},layerAmount:{value:1},washAmount:{value:1},toneLight:{value:tonalBrush.maps[0]},toneMiddle:{value:tonalBrush.maps[1]},toneDark:{value:tonalBrush.maps[2]},mistAmount:{value:settings.mist},clockSeconds:{value:0},windStrength:{value:settings.wind},waterMotion:{value:settings.water},foliageAmount:{value:settings.foliage},foldBrushAmount:{value:0},mineralStudyAmount:{value:0},vegetation:{value:vegetation},detailKind:{value:detailKind},atlas:{value:atlas},foliageMap:{value:foliageMap}},vertexShader:vertex,fragmentShader:fragment,toneMapped:false});
+  const cat=categories[name],pigment=pigments[name],vegetation=['leaves','leafSmall','reed','bark','darkBark'].includes(name)?1:0,detailKind={leaves:1,leafSmall:2,bark:3,darkBark:3,roof:4,timber:5,timberDark:5,plaster:6,water:7,reed:8,rocks:9,path:10}[name]||0;
+  const mat=new THREE.ShaderMaterial({name:'Ink brush · '+name,side:base.side,uniforms:{trailInk:{value:trailInk},groundInk:{value:groundInk},shoreDistanceMap:{value:shoreDistanceMap},paper:{value:paper},pigment:{value:new THREE.Color(pigment[0])},category:{value:cat},rangeLevel:{value:({rangeNear:1,rangeMiddle:2,rangeFar:3}[name]||0)},density:{value:pigment[1]},brushAmount:{value:1},layerAmount:{value:1},washAmount:{value:1},toneLight:{value:tonalBrush.maps[0]},toneMiddle:{value:tonalBrush.maps[1]},toneDark:{value:tonalBrush.maps[2]},clockSeconds:{value:0},windStrength:{value:settings.wind},waterMotion:{value:settings.water},foliageAmount:{value:settings.foliage},foldBrushAmount:{value:0},mineralStudyAmount:{value:0},vegetation:{value:vegetation},detailKind:{value:detailKind},atlas:{value:atlas},foliageMap:{value:foliageMap}},vertexShader:vertex,fragmentShader:fragment,toneMapped:false});
   mat.defaultAttributeValues.aAnchor=[0,0,0,0];mat.defaultAttributeValues.aMineral=[0,0,0];mat.defaultAttributeValues.aRock=[0,0,0,0];inkMaterials.set(base,mat);
   const data=new THREE.ShaderMaterial({side:base.side,uniforms:{category:{value:cat},diagnosticRest:{value:0},clockSeconds:{value:0},windStrength:{value:settings.wind},vegetation:{value:vegetation}},vertexShader:vertex,fragmentShader:'varying vec3 wn;varying vec3 restPoint;uniform float category,diagnosticRest;void main(){if(diagnosticRest>.5){gl_FragColor=vec4(restPoint,1.);return;}vec3 n=normalize(wn);if(!gl_FrontFacing)n=-n;gl_FragColor=vec4(n*.5+.5,(category+1.)/10.);}',toneMapped:false});
+  if(name==='path')mat.visible=data.visible=false;
   data.defaultAttributeValues.aAnchor=[0,0,0,0];data.defaultAttributeValues.aMineral=[0,0,0];data.defaultAttributeValues.aRock=[0,0,0,0];dataMaterials.set(base,data);
  }
  function target(withDepth=false){const t=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true});if(withDepth)t.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);t.samples=4;return t;}
  const baseTarget=target(),inkTarget=target(),dataTarget=target(true);baseTarget.samples=0;
  let baseFrame=new THREE.FramebufferTexture(1,1);baseFrame.colorSpace=THREE.NoColorSpace;baseFrame.minFilter=baseFrame.magFilter=THREE.LinearFilter;
- const post=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{shoreDistanceMap:{value:shoreDistanceMap},colorMap:{value:inkTarget.texture},normalMap:{value:dataTarget.texture},depthMap:{value:dataTarget.depthTexture},baseline:{value:baseFrame},paperMap:{value:paperMap},texel:{value:new THREE.Vector2(1,1)},resolution:{value:new THREE.Vector2(1,1)},paperResolution:{value:new THREE.Vector2(1,1)},toneMappingExposure:{value:renderer.toneMappingExposure},nearPlane:{value:camera.near},farPlane:{value:camera.far},mode:{value:2},brushAmount:{value:1},lineAmount:{value:1},paperAmount:{value:1},washAmount:{value:1},clockSeconds:{value:0},atmosphereAmount:{value:settings.atmosphere},shoreSoftness:{value:settings.shore},invProjection:{value:camera.projectionMatrixInverse},cameraWorld:{value:camera.matrixWorld},paper:{value:paper}},vertexShader:fullVertex,fragmentShader:finish});
+ const post=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{shoreDistanceMap:{value:shoreDistanceMap},colorMap:{value:inkTarget.texture},normalMap:{value:dataTarget.texture},depthMap:{value:dataTarget.depthTexture},baseline:{value:baseFrame},paperMap:{value:paperMap},texel:{value:new THREE.Vector2(1,1)},resolution:{value:new THREE.Vector2(1,1)},paperResolution:{value:new THREE.Vector2(1,1)},toneMappingExposure:{value:renderer.toneMappingExposure},nearPlane:{value:camera.near},farPlane:{value:camera.far},mode:{value:2},brushAmount:{value:1},lineAmount:{value:1},paperAmount:{value:1},washAmount:{value:1},clockSeconds:{value:0},atmosphereAmount:{value:settings.atmosphere},mistAmount:{value:settings.mist},shoreSoftness:{value:settings.shore},invProjection:{value:camera.projectionMatrixInverse},cameraWorld:{value:camera.matrixWorld},paper:{value:paper}},vertexShader:fullVertex,fragmentShader:finish});
  const screen=new THREE.Scene(),screenCam=new THREE.Camera();screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),post));
  const sky=scene.getObjectByName('Distant atmospheric sky'),savedBackground=scene.background,savedFog=scene.fog;
- const mountainStrokes=terrainBrushLines(paper),waterStrokes=createWaterStrokes(atlas),inkSky=createInkSky(paper,noise);scene.add(mountainStrokes,waterStrokes,inkSky);
+ const mountainStrokes=terrainBrushLines(paper),waterStrokes=createWaterStrokes(atlas),inkSky=createInkSky(noise);scene.add(mountainStrokes,waterStrokes,inkSky);
  const meshes=[];model.root.traverse(o=>{if(o.isMesh)meshes.push(o);});let size=new THREE.Vector2(),busy=false,lastStats={},studyEnabled=false;
  function restore(){mountainStrokes.visible=waterStrokes.visible=inkSky.visible=false;for(const o of meshes)o.material=model.saved.get(o);sky.visible=true;scene.background=savedBackground;scene.fog=savedFog;renderer.setRenderTarget(null);}
  // The old material reference is generated only for explicit diagnostics or
@@ -340,7 +383,7 @@ export function createInkLab(valley){
   renderer.setRenderTarget(null);renderer.render(scene,camera);renderer.copyFramebufferToTexture(baseFrame);
  }
  function render(){
-  if(busy)return;busy=true;model.backgroundMountains.group.visible=settings.ranges;
+  if(busy)return;busy=true;model.flock.update(settings.seconds);model.backgroundMountains.group.visible=settings.ranges;
   try{
    const study=settings.foldBrush>0||settings.mineralStudy>0;
    if(study!==studyEnabled){for(const mat of inkMaterials.values()){mat.defines??={};if(study)mat.defines.MOUNTAIN_BRUSH_STUDY=1;else delete mat.defines.MOUNTAIN_BRUSH_STUDY;mat.needsUpdate=true;}studyEnabled=study;}
@@ -352,7 +395,7 @@ export function createInkLab(valley){
    if(settings.mode==='original'){renderer.render(scene,camera);lastStats={width:w,height:h,passes:1};return;}
    if(settings.mode==='filter')captureBaseline();
    sky.visible=false;inkSky.visible=true;scene.fog=null;scene.background=paper;
-   for(const o of meshes){const mat=inkMaterials.get(model.saved.get(o));if(mat){mat.uniforms.foldBrushAmount.value=settings.foldBrush;mat.uniforms.mineralStudyAmount.value=settings.mineralStudy;mat.uniforms.brushAmount.value=settings.brush;mat.uniforms.layerAmount.value=settings.layers;mat.uniforms.washAmount.value=settings.wash;mat.uniforms.mistAmount.value=settings.mist;mat.uniforms.clockSeconds.value=settings.seconds;mat.uniforms.windStrength.value=settings.wind;mat.uniforms.waterMotion.value=settings.water;mat.uniforms.foliageAmount.value=settings.foliage;o.material=mat;}}
+   for(const o of meshes){const mat=inkMaterials.get(model.saved.get(o));if(mat){mat.uniforms.foldBrushAmount.value=settings.foldBrush;mat.uniforms.mineralStudyAmount.value=settings.mineralStudy;mat.uniforms.brushAmount.value=settings.brush;mat.uniforms.layerAmount.value=settings.layers;mat.uniforms.washAmount.value=settings.wash;mat.uniforms.clockSeconds.value=settings.seconds;mat.uniforms.windStrength.value=settings.wind;mat.uniforms.waterMotion.value=settings.water;mat.uniforms.foliageAmount.value=settings.foliage;o.material=mat;}}
    mountainStrokes.visible=true;mountainStrokes.material.uniforms.amount.value=settings.brush*(.55+.45*settings.lines);mountainStrokes.material.uniforms.mist.value=settings.mist;
    waterStrokes.visible=true;waterStrokes.material.uniforms.clockSeconds.value=settings.seconds;waterStrokes.material.uniforms.waterMotion.value=settings.water;waterStrokes.material.uniforms.brushAmount.value=settings.brush;
    inkSky.material.uniforms.clockSeconds.value=settings.seconds;inkSky.material.uniforms.atmosphereAmount.value=settings.atmosphere;
@@ -360,7 +403,7 @@ export function createInkLab(valley){
    for(const o of meshes){const mat=dataMaterials.get(model.saved.get(o));if(mat){mat.uniforms.clockSeconds.value=settings.seconds;mat.uniforms.windStrength.value=settings.wind;o.material=mat;}}
    scene.background=new THREE.Color(.5,.5,.5);renderer.setRenderTarget(dataTarget);renderer.render(scene,camera);
    restore();
-   Object.assign(post.uniforms.mode,{value:settings.mode==='filter'?1:2});post.uniforms.lineAmount.value=settings.lines;post.uniforms.paperAmount.value=settings.paper;post.uniforms.washAmount.value=settings.wash;post.uniforms.clockSeconds.value=settings.seconds;post.uniforms.atmosphereAmount.value=settings.atmosphere;post.uniforms.shoreSoftness.value=settings.shore;
+   Object.assign(post.uniforms.mode,{value:settings.mode==='filter'?1:2});post.uniforms.lineAmount.value=settings.lines;post.uniforms.paperAmount.value=settings.paper;post.uniforms.washAmount.value=settings.wash;post.uniforms.clockSeconds.value=settings.seconds;post.uniforms.atmosphereAmount.value=settings.atmosphere;post.uniforms.mistAmount.value=settings.mist;post.uniforms.shoreSoftness.value=settings.shore;
    renderer.render(screen,screenCam);lastStats={width:w,height:h,passes:settings.mode==='filter'?4:3,brushMaps:5,paperMaps:1,mountainStrokeSegments:mountainStrokes.userData.strokeSegments,structuralFoldCurves:mountainStrokes.userData.structuralCurves};
   }finally{restore();busy=false;}
  }
@@ -393,6 +436,6 @@ export function createInkLab(valley){
   set(next){Object.assign(settings,next);valley.render();},
   setTime(seconds){settings.seconds=seconds;},
   frame(t,{mode='ink',viewName=null,width=1280,height=800,seconds=t*20,clayMode=false,...rest}={}){Object.assign(settings,{mode,seconds},rest);return valley.frame(t,{viewName,width,height,clayMode});},
-  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','olive lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + flat paper glaze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],heightLayers:[3.5,12,24],nearLimitZ:-75},revision:'blue-green-10-composition',sourceImageProjection:false};}
+  metadata(){return{backgroundMountainLayers:model.stats.backgroundMountainLayers,backgroundRangeDepths:model.backgroundMountains.records.map(r=>r.centerZ),settings:{...settings},...lastStats,foliageGlazes:['cool jade','warm olive','young leaf green'],shoreInk:{worldBand:5,maximumBlurPixels:6.5,excluded:'trees, bark, architecture and elevated terrain'},pigmentLayers:['ochre earth','azurite blue crests','malachite green faces','jade shallows','umber architecture','jade lake'],tonalBrush:{levels:tonalBrush.levels,coverage:tonalBrush.coverage,seed:tonalBrush.seed,nested:true},method:'Nested tonal brush maps + painted wash shadows + fixed world-space pigment and brush atlas + semantic surface shaders + depth/normal contours + daylight haze',seed:98173,paperSeed:30067,textureCoordinateSpace:'undeformed world, with nested mipmapped detail',usesClock:true,windAnchoredPigment:true,fog:{coordinateSpace:'world',driftUnitsPerSecond:[.72,0,.16],lakeHeight:6,nearLimitZ:-45,integrationSteps:10},revision:'blue-green-13-geese',sourceImageProjection:false};}
  };
 }

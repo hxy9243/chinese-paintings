@@ -452,3 +452,25 @@
 .palette-control select { padding:10px 12px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);font:inherit;max-width:100%; }
 .study-shell[data-palette="indigo-amber"] .study-stage { background:#f5eee3; }
 .study-shell[data-palette="indigo-amber"] .study-paper { opacity:.15; }
+
+.study-actions,.fly-transport {display:flex;align-items:center;gap:6px;font-size:14px}
+.study-actions {margin-left:auto}
+.study-actions button,.fly-transport button {border-radius:5px;min-height:40px}
+.study-actions .fly-start {background:#435b4e;color:#fff}
+.study-actions .fly-start:hover {background:#31493e}
+.fly-start span {font-size:12px;opacity:.87}
+.study-actions button[aria-pressed=true],.fly-transport button[aria-pressed=true]{color:#863c2c}
+.study-shell[data-touring=true] .study-stage {position:fixed;inset:0;z-index:80;height:100dvh;margin:0;border-radius:0}
+.study-shell[data-touring=true] .study-stage > :not(.study-canvas,.study-paper,.fly-transport),
+.study-shell[data-touring=true] .study-header,
+.study-shell[data-touring=true] .study-main > :not(.study-stage) {display:none}
+body:has(.study-shell[data-touring=true]){overflow:hidden}
+.fly-transport {position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(560px,94%);z-index:4;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:#fcf9f0ed;box-shadow:0 4px 20px #49392818}
+.fly-transport input {flex:1;min-width:32px;accent-color:var(--red);cursor:pointer}
+.fly-transport output {font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
+.sound-error {position:fixed;top:60px;right:20px;background:var(--paper);padding:8px;z-index:100}
+@media(max-width:580px){
+ .study-actions button,.fly-transport button {padding:0 9px}
+ .study-actions button span,.fly-transport button span {display:none}
+ .study-actions,.fly-transport {gap:2px}
+}

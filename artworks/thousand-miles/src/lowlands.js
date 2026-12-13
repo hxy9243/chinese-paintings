@@ -37,3 +37,28 @@ export const woodlandPatches=[
  [105,139,25,29,40],[87,199,17,32,28],[172,222,35,39,37],
  [-144,-130,28,22,24],[108,-131,25,24,24]
 ];
+
+// Low interlocking rock shoulders below the villages. Each entry specifies
+// an axis in the ground plane, width, and height at the thicker end.
+const spurs=[
+ [-163,-38,-149,5,12,9],[-135,-26,-117,4,12,8],
+ [-108,-22,-92,9,8,6],[-123,26,-101,48,10,6],
+ [-95,40,-77,25,7,6],[-83,13,-72,35,8,8],
+ [-72,33,-81,50,7,6],[-61,27,-43,55,10,9],
+ [-46,37,-32,55,6,6],[-44,45,-50,58,5,5],
+ [88,20,72,31,6,5],[99,23,92,48,8,9],
+ [111,38,123,55,8,7],[79,42,66,49,5,4],
+ [137,-86,103,-64,15,9],[174,-75,149,-46,18,11],
+ [127,-27,137,15,17,7],[-185,-65,-176,14,21,14],
+].map(([x,z,ex,ez,w,h])=>({x,z,dx:ex-x,dz:ez-z,w,h}));
+export function spurHeight(x,z){
+ let result=0;
+ for(const s of spurs){
+  if(Math.abs(x-s.x)>Math.abs(s.dx)+s.w||Math.abs(z-s.z)>Math.abs(s.dz)+s.w)continue;
+  const dx=x-s.x,dz=z-s.z;
+  const t=Math.max(0,Math.min(1,(dx*s.dx+dz*s.dz)/(s.dx*s.dx+s.dz*s.dz)));
+  const d=((dx-s.dx*t)**2+(dz-s.dz*t)**2)/(s.w*(1-.43*t))**2;
+  if(d<1)result=Math.max(result,s.h*(1-.62*t)*(1-d)**2);
+ }
+ return result;
+}

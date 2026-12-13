@@ -1,6 +1,6 @@
 # Blue & Green Waterways
 
-A separate, editable 3D interpretation of the supplied blue-green landscape screenshot. The current finish keeps azurite-blue crests, malachite-green faces, weathered earth, quiet olive water and a light brown paper atmosphere.
+A separate, editable 3D interpretation of the supplied blue-green landscape screenshot. Azurite crests and malachite faces rise above grassy banks, a jade lake and cool morning mist.
 
 Open the local preview at **http://127.0.0.1:8781/**. To start it from this directory:
 
@@ -9,6 +9,33 @@ python3 scripts/serve.py
 ```
 
 The viewer is self-contained: Three.js and its license are vendored. It needs HTTP rather than opening the HTML directly as a file. Node is only needed to reproduce captures and automated checks.
+
+## Wild Geese at Dawn · revision 13
+
+**Fly-by · 30s** plays a five-shot flight to an original synthesized guzheng score. Press H for an unobstructed view. Pause or scrub using the transport, or press Escape to explore from the current camera position. In normal exploration a new flock of 7–11 birds crosses the lake every 43 seconds. The flight direction, wingbeats, glides, height and spacing vary between passes.
+
+The film uses a fixed seed so that the same nine birds stay in formation across the cut from the bridge to the tracking shot. All wing and body poses are functions of elapsed time in `src/geese.js`. Scene time drives the cameras in `src/geese-film.js`, so the tour works even when sound is muted or unavailable. The Sound button toggles the looping guzheng score during manual exploration and the tour. The source landscape remains fully navigable, including the earlier 20-second bridge approach.
+
+Run `node scripts/geese-check.mjs` to check camera and flock clearance, deterministic replay and framing at 24 fps. To rebuild the 48 kHz stereo score with Python, NumPy and FFmpeg, run
+
+```sh
+python3 scripts/geese-score.py /tmp/geese.wav
+ffmpeg -i /tmp/geese.wav -af volume=-1.7dB -c:a libmp3lame -b:a 192k -metadata title='Wild Geese at Dawn' audio/geese.mp3
+```
+
+## Daylight and mountain paths · revision 12
+
+Six overlapping ridges follow the distant contours of the source. In the ink view, the air lightens continuously with camera distance. A second, shallow layer gathers over the far water and thins toward the summits. The Haze control adjusts both. The central pavilion shares four pairs of pilings with the span.
+
+The **West village path**, **East hillside path** and **Mountain pass** cameras follow the two approaches. The routes beyond the villages are interpretations. Edit their control points in `src/terrain.js`. The same curves drive the graded shoulders, exported road meshes, verge grass and soft-edged trail pigment in `src/roads.js`. Run `node scripts/relief-check.mjs` to check both landings, grades, terrain contact, deck continuity and pavilion supports.
+
+## Interlocking ridges and shore settlements · revision 11
+
+The panoramic camera and crest traces stay fixed. In `src/rock-form.js`, the named faces set mineral bias, side lean and shoulder roundness. The traced nodes constrain the top of each mass. Eroded ribs split as they descend, and low spurs in `src/lowlands.js` tie the slopes into the shore. Paint follows the ridge identity, normal and local breaks in the wash. The ground contact texture comes from modeled roots, stones, buildings and bridge supports.
+
+The shore, skiff and settlement coordinates live in `src/reference-composition.js` and `src/terrain.js`. Check a changed site from the panorama and a village camera. A clean skyline alone can hide a roof cutting through a slope or a path crossing a foundation.
+
+Run `node scripts/relief-check.mjs` from this folder for the mesh, authored crests, path clearance and boat footprints. The browser composition check below also tests tree roots against the triangulated terrain. Earlier stills, models and films remain historical studies. Use the live viewer for the revised scene.
 
 ## Curved shores and blue-green color · revision 10
 

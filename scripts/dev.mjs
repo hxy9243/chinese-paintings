@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.ts':'text/javascript','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp4':'video/mp4','.glb':'model/gltf-binary'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.ts':'text/javascript','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp3':'audio/mpeg','.mp4':'video/mp4','.glb':'model/gltf-binary'};
 let vite,pondVite,chicksVite;
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');let name;
@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
  const landscape=name.startsWith('/thousand-miles/');
  const base=path.join(root,landscape?'artworks/thousand-miles':'apps/gallery');
  const relative=landscape?name.slice('/thousand-miles/'.length):name.slice(1);
- if(landscape && relative && !/^(src\/|vendor\/|reference\/|renders\/|models\/|qa\/|[^/]+\.(html|json)$)/.test(relative)){res.writeHead(404).end();return;}
+ if(landscape && relative && !/^(src\/|audio\/|research\/|vendor\/|reference\/|renders\/|models\/|qa\/|[^/]+\.(html|json)$)/.test(relative)){res.writeHead(404).end();return;}
  const file=path.resolve(base,relative||'index.html');
  if(!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
  res.writeHead(200,{'Content-Type':types[path.extname(file)]??'application/octet-stream'});fs.createReadStream(file).pipe(res);

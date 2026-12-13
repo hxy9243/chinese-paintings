@@ -9,7 +9,7 @@ import {
   Rotate3D,
   Pause,
   Play,
-  ChevronDown,
+  ChevronDown, Volume2, VolumeX, X, Clapperboard,
 } from "lucide-react";
 import {
   createBridgeStudy,
@@ -19,6 +19,7 @@ import {
   VIEW_ANGLE,
 } from "./bridgeStudy";
 import "./mock3d.css";
+import {flybyPose, tourDuration} from "./flyby";
 import { RenderDemand } from "./renderDemand";
 import { createInkFinish } from "./inkFinish";
 import { advanceSceneTime } from "./peopleMotion";
@@ -28,6 +29,7 @@ import { BOATS } from "./passageLayout";
 import { REFERENCE_AZIMUTH, SCROLL_STOPS, scrollPoint } from "./scrollLayout";
 
 type StudyApi = {
+  tour:(seconds:number|null,playing:boolean)=>void;
   invalidate:()=>void;
   view: (angle: number, pitch?: number) => void;
   roll: (angle: number) => void;
@@ -62,6 +64,35 @@ export default function Mock3D() {
     [scrollControlsOpen, setScrollControlsOpen] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState(false);
+  const [tour,setTour]=useState<"off"|"playing"|"paused">("off");
+  const [sound,setSound]=useState(false);
+  const [soundError,setSoundError]=useState(false);
+  const audio=useRef<HTMLAudioElement>(null);
+  const mutedByUser=useRef(false);
+  const progress=useRef<HTMLInputElement>(null);
+  const clock=useRef<HTMLOutputElement>(null);
+  const flyButton=useRef<HTMLButtonElement>(null);
+  const pauseButton=useRef<HTMLButtonElement>(null);
+  const syncSound=(enabled:boolean)=>{
+    const player=audio.current!;
+    if (!enabled) {player.pause();setSound(false);return;}
+    setSoundError(false);
+    player.play().catch((e)=>{
+      if (e.name!=="AbortError") {setSound(false);setSoundError(true);}
+    });
+  };
+  function toggleSound(){
+    mutedByUser.current=sound;
+    syncSound(!sound);
+  }
+  function startTour(){
+    if(!sound&&!mutedByUser.current)syncSound(true);
+    api.current?.tour(0,true);
+  }
+  const touring=tour!=="off";
+  useEffect(()=>{
+    if(touring)pauseButton.current?.focus({preventScroll:true});
+  },[touring]);
   const t = (en: string, zh: string) => (lang === "en" ? en : zh);
   useEffect(() => {
     const el = host.current!;
@@ -192,7 +223,41 @@ export default function Mock3D() {
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
+    let tourTime:number|null=null, running=false;
+    const player=audio.current!;
+    function setTourClock(time:number|null, play:boolean){
+      tourTime=time;
+      running=play;
+      last=performance.now();
+      setTour(time===null?"off":play?"playing":"paused");
+      if(time===null){
+        controls.enabled=true;
+        controls.update();
+        requestAnimationFrame(()=>flyButton.current?.focus({preventScroll:true}));
+      }else{
+        controls.enabled=false;
+        rollAngle=0;setRoll(0);
+      }
+      invalidate();
+    }
+    function interrupt(){if(tourTime!==null)setTourClock(null,false);}
+    function escape(e:KeyboardEvent){if(e.key==="Escape")interrupt();}
+    document.addEventListener("keydown",escape);
+    renderer.domElement.addEventListener("pointerdown",interrupt,true);
+    renderer.domElement.addEventListener("wheel",interrupt,true);
+    function applyShot(seconds:number){
+      const p=flybyPose(seconds,el.clientWidth/Math.max(1,el.clientHeight));
+      controls.target.copy(scrollPoint(p.s,p.depth));
+      controls.target.y=p.height;
+      camera.zoom=(camera.right-camera.left)/p.width;
+      camera.updateProjectionMatrix();
+      camera.position.setFromSphericalCoords(110,THREE.MathUtils.degToRad(90-p.elevation),REFERENCE_AZIMUTH+THREE.MathUtils.degToRad(p.yaw)).add(controls.target);
+      camera.lookAt(controls.target);
+      if(progress.current)progress.current.value=String(seconds);
+      if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:39';
+    }
     api.current = {
+      tour:setTourClock,
       invalidate:()=>{last=performance.now();invalidate();},
       view: position,
       roll(degrees) {
@@ -238,15 +303,33 @@ export default function Mock3D() {
     };
     let animationTime = 0;
     study.update(0);
-    const resetFrameClock=()=>{last=performance.now();if(!document.hidden)invalidate();};
+    let resumeSound=false;
+    const resetFrameClock=()=>{
+      last=performance.now();
+      if(document.hidden){
+        resumeSound=!player.paused;
+        player.pause();
+      }else{
+        if(resumeSound)syncSound(true);
+        invalidate();
+      }
+    };
     document.addEventListener('visibilitychange',resetFrameClock);
     function animate(now:number){
       frame=0;
       if(capture||document.hidden)return;
       const delta=(now-last)/1000;last=now;
-      animationTime=advanceSceneTime(animationTime,delta,pausedRef.current);
-      controls.update();
-      const plan=demand.takeFrame(now,!pausedRef.current,pending);
+      if(tourTime!==null){
+        if(running)tourTime=Math.min(tourDuration,tourTime+Math.min(.5,Math.max(0,delta)));
+        applyShot(tourTime);
+        animationTime=11+tourTime;
+      }else{
+        animationTime=advanceSceneTime(animationTime,delta,pausedRef.current);
+        controls.update();
+      }
+      const animated=tourTime!==null?running:!pausedRef.current;
+      const plan=demand.takeFrame(now,animated,pending);
+      if(tourTime!==null && running && tourTime<34)plan.preview=true;
       if(plan.draw){
         if(previewResolution!==plan.preview){
           previewResolution=plan.preview;
@@ -261,7 +344,8 @@ export default function Mock3D() {
         renderer.domElement.dataset.quality=plan.preview?"preview":"refined";
         renderer.domElement.dataset.frames=String(++draws);
       }
-      const delay=demand.nextDelay(now,!pausedRef.current,pending);
+      if(tourTime===tourDuration&&running){interrupt();return;}
+      const delay=demand.nextDelay(now,animated,pending);
       if(delay!==null)schedule(delay);
     }
     schedule();
@@ -303,6 +387,10 @@ export default function Mock3D() {
       if(timer!==null)clearTimeout(timer);
       document.removeEventListener("visibilitychange",resetFrameClock);
       observer.disconnect();
+      player.pause();
+      document.removeEventListener("keydown",escape);
+      renderer.domElement.removeEventListener("pointerdown",interrupt,true);
+      renderer.domElement.removeEventListener("wheel",interrupt,true);
       controls.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
@@ -321,17 +409,30 @@ export default function Mock3D() {
     };
   }, []);
   useEffect(()=>{api.current?.invalidate();},[paused]);
+  const soundButton=<button type="button" onClick={toggleSound} aria-pressed={sound}
+      aria-label={t("Music and street ambience","古筝与街市声")} title={t("Music and street ambience","古筝与街市声")}>
+    {sound?<Volume2 size={17}/>:<VolumeX size={17}/>}
+    <span>{sound?t("Sound on","声音开"):t("Sound off","声音关")}</span>
+  </button>;
   return (
     <div
-      className="study-shell"
+      className="study-shell" data-touring={touring}
       data-palette={palette}
       data-art-style={artStyle}
       data-painting={painted}
       data-softness={softness}
     >
+      <audio ref={audio} src={import.meta.env.BASE_URL+"audio/bian.mp3"} preload="none" loop onPlaying={()=>setSound(true)} onPause={()=>setSound(false)} />
+      {soundError&&<div className="sound-error" role="status">{t("Sound unavailable. Tap sound to retry.","声音暂不可用，请再试。")}</div>}
       <header className="study-header">
         <div className="study-wordmark">
           <a href="/" aria-label="画中行 · Gallery">清明小景</a> <span> / {t("LIVING INK", "立体水墨")}</span>
+        </div>
+        <div className="study-actions">
+          <button ref={flyButton} className="fly-start" disabled={!ready} onClick={startTour}>
+            <Clapperboard size={16}/>{t("Fly-by","飞览")}<span>39s</span>
+          </button>
+          {soundButton}
         </div>
         <button
           onClick={() => setLang(lang === "en" ? "zh" : "en")}
@@ -391,6 +492,17 @@ export default function Mock3D() {
           data-roll={roll}
         >
           <div ref={host} className="study-canvas" />
+          {touring&&<div className="fly-transport" role="group" aria-label={t("Guided fly-by","飞览控制")}>
+            <button ref={pauseButton} aria-label={tour==="playing"?t("Pause fly-by","暂停飞览"):t("Resume fly-by","继续飞览")}
+              onClick={()=>api.current?.tour(Number(progress.current?.value??0),tour!=="playing")}>
+              {tour==="playing"?<Pause size={17}/>:<Play size={17}/>}
+            </button>
+            <input type="range" min="0" max={tourDuration} step=".01" ref={progress} defaultValue={0}
+              aria-label={t("Fly-by position","飞览进度")} onInput={e=>api.current?.tour(e.currentTarget.valueAsNumber,tour==="playing")}/>
+            <output ref={clock} aria-live="off">0:00 / 0:39</output>
+            {soundButton}
+            <button aria-label={t("Exit fly-by","退出飞览")} onClick={()=>api.current?.tour(null,false)}><X size={18}/></button>
+          </div>}
           {painted && <div className="study-paper" aria-hidden="true" />}
           <div className="study-stamp">
             虹<br />桥<span>小景</span>

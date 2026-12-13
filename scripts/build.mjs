@@ -13,7 +13,7 @@ fs.cpSync(path.join(root,'artworks/ink-pond/dist'),path.join(out,'ink-pond'),{re
 fs.cpSync(path.join(root,'artworks/ink-chicks/dist'),path.join(out,'ink-chicks'),{recursive:true});
 const source=path.join(root,'artworks/thousand-miles'),dest=path.join(out,'thousand-miles');fs.mkdirSync(dest);
 for(const entry of fs.readdirSync(source)){
- if(!['src','vendor','reference','renders','models','qa'].includes(entry)&&!entry.endsWith('.html')&&!entry.endsWith('-manifest.json'))continue;
+ if(!['src','audio','research','vendor','reference','renders','models','qa'].includes(entry)&&!entry.endsWith('.html')&&!entry.endsWith('-manifest.json'))continue;
  fs.cpSync(path.join(source,entry),path.join(dest,entry),{recursive:true,filter:file=>!/(\/frames\/|\/fog-frames\/|\/runtime\/|\.gitkeep$)/.test(file+'/')});
 }
 console.log('Combined static output: '+out);

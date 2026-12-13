@@ -66,9 +66,12 @@ export function house(m,x,z,scale=1,rotation=0){
 // The reference has a low cruciform bridge hall, with lateral roof wings,
 // a projecting porch and a small attached central cap. It is not the generic
 // open double-roof pavilion used on the shore.
+// Four paired supports carry both the hall and its projecting porches.
+// Keep the inner pair on the same axes as the porch columns.
+const hallBents=[-5.15,-1.6,1.6,5.15],hallHalfWidth=5.8,hallPileZ=2.65;
 export function bridgePavilion(m,{foundationBottom=-5.3}={}){
  const g=new THREE.Group();g.name='Cruciform bridge hall with central raised cap';
- const eave=2.85,halfWidth=5.8,halfDepth=3.1;
+ const eave=2.85,halfWidth=hallHalfWidth,halfDepth=3.1;
  const mainHeight=hipProfile(7.05,3.85,eave,1.35),porchHeight=hipProfile(2.65,2.18,2.63,1.13,{ridge:.12});
  const lowerFootprint=(x,z)=>(Math.abs(x)<=7.05+1e-8&&Math.abs(z)<=3.85+1e-8)||(Math.abs(x)<=2.65+1e-8&&Math.abs(z)<=5.43+1e-8);
  const lowerHeight=(x,z)=>{
@@ -108,9 +111,22 @@ export function bridgePavilion(m,{foundationBottom=-5.3}={}){
  const boards=Math.ceil(halfWidth*2/.31),porchBoards=13;
  for(let i=0;i<boards;i++)g.add(box(halfWidth*2/boards+.008,.17,halfDepth*2+.4,m.timber,((i+.5)/boards*2-1)*halfWidth,.11,0,'Hall floor plank'));
  for(const side of [-1,1])for(let i=0;i<porchBoards;i++)g.add(box(4/porchBoards+.008,.17,2.35,m.timber,((i+.5)/porchBoards*2-1)*2,.11,side*4.1,'Projecting porch floor plank'));
- for(const x of [-5.35,-3.55,-1.8,0,1.8,3.55,5.35])for(const z of [-2.9,2.9])member([x,foundationBottom,z],[x,.16,z],.075,'Separate hall foundation piling');
- for(const side of [-1,1])for(const x of [-1.65,0,1.65])member([x,foundationBottom,side*5.05],[x,.16,side*5.05],.073,'Porch foundation piling');
- for(const z of [-2.9,2.9])g.add(box(11.4,.18,.16,m.timberDark,0,-.06,z,'Hall floor edge beam'));
+ for(const x of hallBents){
+  const porch=Math.abs(x)<2;
+  for(const z of [-hallPileZ,hallPileZ]){
+   member([x,foundationBottom,z],[x,-.24,z],.158,'Hall foundation piling');
+   for(const sign of [-1,1]){
+    member([x,-1.05,z],[x+sign*.64,-.29,z],.073,'Hall sill knee');
+   }
+   if(porch)member([x,-1.63,z],[x,-.27,Math.sign(z)*4.48],.102,'Porch cantilever brace');
+  }
+  g.add(box(.30,.29,porch?10.45:6.34,m.timberDark,x,-.145,0,'Hall crossbeam'));
+ }
+ for(const side of [-1,1]){
+  g.add(box(11.6,.25,.25,m.timberDark,0,-.17,side*hallPileZ,'Hall longitudinal sill'));
+  g.add(box(11.60,.22,.14,m.timber,0,-.06,side*3.22,'Hall floor edge beam'));
+  g.add(box(4.04,.21,.15,m.timberDark,0,-.06,side*5.19,'Porch edge beam'));
+ }
  for(const x of [-5.25,-3.45,-1.55,1.55,3.45,5.25])for(const z of [-2.65,2.65]){
   member([x,.18,z],[x,eave-.08,z],.082,'Main hall column');
   g.add(box(.24,.14,.24,m.stone,x,.23,z,'Column shoe'));
@@ -154,7 +170,7 @@ export function bridgePavilion(m,{foundationBottom=-5.3}={}){
    for(let x=.75;x<1.65;x+=.25)member([s*x,.28,side*5.13],[s*x,1.03,side*5.13],.022,'Porch front baluster');
   }
  }
- batchGroup(g);g.userData.referenceForm={plan:'cruciform',mainRoofWidth:14.1,mainEaveHeight:eave,centralCapHeight:5.71,porches:2,joinedLowerRoof:true,foundationPilings:20,sourceCrop:'reference/crops/bridge-and-central-pavilion.png'};return g;
+ batchGroup(g);g.userData.referenceForm={plan:'cruciform',mainRoofWidth:14.1,mainEaveHeight:eave,centralCapHeight:5.71,porches:2,joinedLowerRoof:true,foundationPilings:hallBents.length*2,sourceCrop:'reference/crops/bridge-and-central-pavilion.png'};return g;
 }
 export function buildBridge(m){
  const start=new THREE.Vector3(...bridgeBanks.left),end=new THREE.Vector3(...bridgeBanks.right),span=start.distanceTo(end),crownFraction=.42;
@@ -162,24 +178,57 @@ export function buildBridge(m){
  const curve=new BridgeAxis();
  const g=new THREE.Group();g.name='Long timber bridge, railings and pilings';const deckWidth=3.2,length=curve.getLength(),steps=Math.ceil(length/.36),supports=[];
  const point=t=>curve.getPoint(t),axes=t=>{const d=curve.getTangent(t);return{angle:Math.atan2(-d.z,d.x),normal:new THREE.Vector3(-d.z,0,d.x).normalize()};};
- for(let i=0;i<steps;i++){
-  const t=(i+.5)/steps,p=point(t),f=axes(t),board=box(length/steps+.035,.16,deckWidth,m.timber,p.x,p.y,p.z,'Individual bridge plank');board.rotation.y=f.angle;g.add(board);
- }
- const count=Math.ceil(length/2.25);
- for(let i=0;i<=count;i++){
-  const t=i/count,p=point(t),n=axes(t).normal;supports.push(p.toArray());
-  const inHall=Math.abs(t-crownFraction)*span<6.2;
-  for(const side of [-1,1]){const q=p.clone().addScaledVector(n,side*deckWidth*.43);g.add(pipe([q.x,-1.05,q.z],[q.x,p.y+(inHall?-.10:1.12),q.z],.072,m.timberDark,inHall?'Bridge piling below hall floor':'Continuous timber piling and rail post'));}
-  const left=p.clone().addScaledVector(n,deckWidth*.50),right=p.clone().addScaledVector(n,-deckWidth*.50);g.add(pipe([left.x,p.y-.24,left.z],[right.x,p.y-.24,right.z],.09,m.timberDark,'Bridge cross joist'));
-  if(i<count){
-   const next=point((i+1)/count),nn=axes((i+1)/count).normal;
-   const cut=5.80/span;
-   for(const [lo,hi]of [[t,Math.min((i+1)/count,crownFraction-cut)],[Math.max(t,crownFraction+cut),(i+1)/count]])if(hi-lo>1e-5)for(const side of [-1,1])for(const lift of [.23,1.02]){const aa=point(lo),bb=point(hi),q=aa.clone().addScaledVector(axes(lo).normal,side*deckWidth*.43),r=bb.clone().addScaledVector(axes(hi).normal,side*deckWidth*.43);g.add(pipe([q.x,aa.y+lift,q.z],[r.x,bb.y+lift,r.z],lift>.5?.045:.031,m.timberDark,'Long bridge handrail meeting hall edge'));}
-   for(let j=1;j<4;j++){const tt=(i+j/4)/count;if(Math.abs(tt-crownFraction)*span<6.2)continue;const q=point(tt),normal=axes(tt).normal;for(const s of [-1,1]){const r=q.clone().addScaledVector(normal,s*deckWidth*.43);g.add(pipe([r.x,q.y+.20,r.z],[r.x,q.y+1.03,r.z],.021,m.timberDark,'Slender railing baluster'));}}
-   if(i%3===0)for(const side of [-1,1]){const q=p.clone().addScaledVector(n,side*deckWidth*.40),r=next.clone().addScaledVector(nn,side*deckWidth*.40);g.add(pipe([q.x,-.25,q.z],[r.x,next.y-.22,r.z],.045,m.timberDark,'Diagonal sub-deck brace'));}
+ // The hall floor itself closes the span. Trim both decks at its edge
+ // to avoid two layers of boards occupying the same plane.
+ const cut=hallHalfWidth/span;
+ let plankCount=0;
+ for(const [lo,hi] of [[0,crownFraction-cut],[crownFraction+cut,1]]){
+  const planks=Math.ceil((hi-lo)*steps);
+  for(let i=0;i<planks;i++){
+   const t=lo+(hi-lo)*(i+.5)/planks,p=point(t);
+   const board=box(span*(hi-lo)/planks+.012,.16,deckWidth,m.timber,p.x,p.y,p.z,'Individual bridge plank');
+   board.rotation.y=axes(t).angle;g.add(board);plankCount++;
   }
  }
- batchGroup(g);const central=point(crownFraction);const hall=bridgePavilion(m,{foundationBottom:-1.10-central.y+.115});hall.position.copy(central);hall.position.y-=.115;hall.rotation.y=axes(.5).angle;g.add(hall);
- g.userData={type:'true 3D bridge',deckWidth,length,deckPlanks:steps,pilings:supports.length*2,supportCount:supports.length,supports,pavilion:hall.position.toArray(),pavilionFraction:crownFraction,pavilionFloorMatchesDeck:true,crownHeight:central.y,archRise:central.y-start.y,crownHalfWidth:7.2,pavilionForm:hall.userData.referenceForm,sourceProjection:false};
+ // The bridge rail and its last upright meet the hall rim. Approach
+ // bents stop one bay short of the hall foundation on either side.
+ const pileCenters=[];
+ for(const [bank,rim] of [[0,crownFraction-cut],[1,crownFraction+cut]]){
+  const count=Math.ceil(span*Math.abs(rim-bank)/2.14);
+  const at=i=>point(THREE.MathUtils.lerp(bank,rim,i/count));
+  const n=axes(bank).normal;
+  for(let i=0;i<count;i++){
+   const p=at(i),next=at(i+1);
+   supports.push(p.toArray());
+   const left=p.clone().addScaledVector(n,deckWidth*.5),right=p.clone().addScaledVector(n,-deckWidth*.5);
+   g.add(pipe([left.x,p.y-.23,left.z],[right.x,p.y-.23,right.z],.115,m.timberDark,'Bridge cross joist'));
+   for(const side of [-1,1]){
+    const q=p.clone().addScaledVector(n,side*deckWidth*.43);
+    const r=next.clone().addScaledVector(n,side*deckWidth*.43);
+    const foot=Math.min(-1.05,terrainHeight(q.x,q.z)-.12);
+    pileCenters.push([q.x,q.z]);
+    g.add(pipe([q.x,foot,q.z],[q.x,p.y-.11,q.z],.096,m.timberDark,'Approach piling'));
+    g.add(pipe([q.x,p.y-.12,q.z],[q.x,p.y+1.12,q.z],.066,m.timberDark,'Railing upright'));
+    g.add(pipe([q.x,q.y-.17,q.z],[r.x,r.y-.17,r.z],.092,m.timberDark,'Continuous side bearer'));
+    for(const lift of [.23,1.02])g.add(pipe([q.x,q.y+lift,q.z],[r.x,r.y+lift,r.z],lift>.5?.045:.031,m.timberDark,'Long bridge handrail meeting hall edge'));
+    for(let j=1;j<=4;j++){
+     if(j===4&&i!==count-1)continue;
+     const v=at(i+j/4).addScaledVector(n,side*deckWidth*.43);
+     g.add(pipe([v.x,v.y+.07,v.z],[v.x,v.y+1.03,v.z],j===4?.06:.021,m.timberDark,'Railing baluster'));
+    }
+   }
+  }
+ }
+ for(const x of hallBents){
+  const t=crownFraction+x/span,p=point(t);
+  supports.push(p.toArray());
+  for(const side of [-1,1]){
+   const q=p.clone().addScaledVector(axes(t).normal,side*hallPileZ);
+   pileCenters.push([q.x,q.z]);
+  }
+ }
+ supports.sort((a,b)=>a[0]-b[0]);
+ batchGroup(g);const central=point(crownFraction);const hall=bridgePavilion(m,{foundationBottom:-1.5-central.y+.115});hall.position.copy(central);hall.position.y-=.115;hall.rotation.y=axes(.5).angle;g.add(hall);
+ g.userData={type:'true 3D bridge',deckWidth,length,deckPlanks:plankCount,pilings:pileCenters.length,pileCenters,supportCount:supports.length,supports,pavilion:hall.position.toArray(),pavilionFraction:crownFraction,pavilionFloorMatchesDeck:true,crownHeight:central.y,archRise:central.y-start.y,crownHalfWidth:7.2,pavilionForm:hall.userData.referenceForm,sourceProjection:false};
  return{group:g,curve,hall,deckWidth,point,ground(x,z){let nearest=1e9,height=-100;for(let i=0;i<=100;i++){const p=point(i/100),d=Math.hypot(x-p.x,z-p.z);if(d<nearest){nearest=d;height=p.y+.15;}}return nearest<deckWidth*.53?height:-100;}};
 }
