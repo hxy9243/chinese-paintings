@@ -474,3 +474,64 @@ body:has(.study-shell[data-touring=true]){overflow:hidden}
  .study-actions button span,.fly-transport button span {display:none}
  .study-actions,.fly-transport {gap:2px}
 }
+
+/* A borderless painting with two small floating strips and a side drawer. */
+body:has(.study-shell){overflow:hidden}
+.study-shell,.study-main{padding:0;max-width:none}
+.study-shell .study-stage{position:fixed;inset:0;height:100dvh;margin:0;border-radius:0}
+.study-stamp,.study-badge,.study-gesture{display:none}
+.study-shell{--glass:rgba(251,248,237,.94);--inset:max(14px,env(safe-area-inset-top))}
+.study-header,.scroll-explorer,.study-zoom,#settings{position:fixed;z-index:4;font-size:13px}
+.study-header{inset:var(--inset) 16px auto;height:auto;border:0;pointer-events:none;gap:5px}
+.study-header>*,.scroll-explorer-toggle,.scroll-districts,#settings,.study-zoom{
+ pointer-events:auto;background:var(--glass);border:1px solid #6e61422e;border-radius:8px;box-shadow:0 3px 16px #41392114}
+.study-actions{gap:1px;padding:3px;font-size:13px}
+.study-actions button{min-height:36px;padding:0 11px;gap:6px}
+.study-header>button{min-height:44px}
+.study-wordmark{height:44px;display:flex;align-items:center;padding:0 14px;color:#663d2e}
+.study-wordmark a{text-decoration:none}
+.study-wordmark span{display:none}
+.study-zoom{bottom:max(15px,env(safe-area-inset-bottom));right:16px}
+.study-zoom button{border-radius:7px}
+.scroll-explorer{top:var(--inset);left:154px;align-items:flex-start;pointer-events:none}
+.scroll-explorer-toggle{min-height:44px;font-size:11px;text-transform:none;letter-spacing:.3px;color:var(--ink)}
+.scroll-districts{padding:6px;flex-direction:column;max-height:calc(100dvh - 90px);overflow:auto;flex-wrap:nowrap;justify-content:flex-start}
+.scroll-districts button{border:none;justify-content:flex-start;font-size:13px;flex-shrink:0}
+#settings{top:calc(var(--inset) + 52px);right:16px;width:min(334px,calc(100vw - 32px));max-height:calc(100dvh - var(--inset) - 128px);padding:15px 17px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.panel-launch[aria-expanded=true]{background:#e8e2d4}
+#settings .study-controls{display:block;border:0;padding:0}
+#settings .study-controls p,#settings .angle-extents{display:none}
+#settings .study-views{margin-top:8px}
+#settings .study-views button,#settings .paint-switch button{font-size:12px;min-height:34px;min-width:0;flex:1;padding:0 3px}
+#settings .rotation-controls,#settings .study-notes{grid-template-columns:1fr;gap:7px;padding:14px 0}
+#settings .painting-controls{flex-direction:column;align-items:stretch;gap:12px;padding:12px 0}
+#settings .angle-control{width:100%;font-size:12px}
+#settings .angle-control input{height:24px}
+#settings .palette-control{gap:4px;min-width:0}
+#settings .palette-control select{width:100%;padding:7px}
+#settings .study-notes{color:#656654;padding-bottom:0}
+#settings .study-notes a{color:var(--red)}
+.fly-transport .snapshot span{display:none}
+@media(max-width:850px){
+ .study-actions button:not(.fly-start) span,.fly-start span{display:none}
+ .study-actions button,.study-header>button{padding:0 9px}
+ .study-wordmark{font-size:15px;padding:0 9px}
+ .scroll-explorer{left:120px}
+}
+@media(max-width:600px){
+ .study-header{left:8px;right:8px;gap:3px}
+ .study-wordmark{font-size:14px;letter-spacing:1px;padding:0 6px}
+ .scroll-explorer{left:8px;top:calc(var(--inset) + 50px)}
+ .scroll-explorer-toggle{min-height:36px;padding:0 9px}
+ .scroll-districts{max-height:calc(100dvh - 124px)}
+ .study-zoom,#settings{right:8px}
+ #settings{width:calc(100vw - 16px);z-index:5}
+ .study-actions button,.study-header>button{padding:0 7px}
+ .fly-transport{gap:0;width:98%;padding:3px;font-size:12px}
+ .fly-transport button{padding:0 6px}
+ .fly-transport output{font-size:10px}
+}
+@media(max-height:450px){#settings{max-height:calc(100dvh - 80px);z-index:6}}
+#settings .paint-switch{width:100%}
+#settings .paint-switch button{width:auto;white-space:nowrap}
+@media(max-width:600px){.study-shell:has(.panel-launch[aria-expanded=true]) .scroll-explorer{display:none}}

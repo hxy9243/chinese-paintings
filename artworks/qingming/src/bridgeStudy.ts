@@ -3,7 +3,7 @@ import {palm,reach} from "./livingActions";
 import { walkCycle,browse,inspectWare,shelterInk,groundInk,sweepOar,haulLine } from "./livingActions";
 import * as THREE from "three";
 import {buildScrollTree, type Crown} from "./referenceTrees";
-import {buildCrossroadsHouse,buildDistantReferenceHouse,buildReferenceHouse} from "./crossroadsArchitecture";
+import {varyHouseWash,buildCrossroadsHouse,buildDistantReferenceHouse,buildReferenceHouse} from "./crossroadsArchitecture";
 import {buildReferenceCoveredCart} from "./referenceStreetObjects";
 import {createCrossroadsGround,CROSSROADS_PEOPLE,CROSSROADS_CARTS,loiterPose} from "./crossroads";
 import {buildFestoonGate, buildCanopyStall, buildOrnateGate, boatCrewStations, addCrewEquipment, buildLoweringRig, updateLoweringRig} from "./referenceDetails";
@@ -1031,6 +1031,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     // courses and ink outline as the refined hall, without barrel caps or wares.
     if(["ornate-gate","festoon-gate","canopy-stall","upper-storey","cross-shop","cross-house"].includes(kind))coarse.add(base.clone());
     else{coarse.add(buildDistantReferenceHouse(h.width,h.depth,h.height,kind,!!h.hipped));batchStatic(coarse);}
+    varyHouseWash(root,h.s,h.d);
     fine.visible=false;coarse.visible=false;
     detailedBuildings.push({root,base,fine,coarse,height:BUILDING_KINDS[index]==="upper-storey"?h.height+Math.min(.92,h.depth*.26)+.1:BUILDING_KINDS[index]==="ornate-gate"?h.height+1.5:BUILDING_KINDS[index]==="festoon-gate"?(base.getObjectByName("festooned-inn-gateway")?.userData.maximumHeight??h.height):BUILDING_KINDS[index]==="canopy-stall"?1.65:top,detail:1,shown:1});
   }

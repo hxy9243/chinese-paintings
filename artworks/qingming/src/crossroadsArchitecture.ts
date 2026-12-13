@@ -359,3 +359,25 @@ export function buildDistantReferenceHouse(w:number,d:number,h:number,kind="shop
   root.userData={architecture:"distant-timber-hall",kind};
   return root;
 }
+
+// One small, stable wash per address. Keep roof caps and slopes in agreement,
+// including when the renderer changes detail levels. Never tint shared materials.
+export function varyHouseWash(root:THREE.Object3D,s:number,d:number){
+  const phase=s*3.17+d*7.31;
+  const replacements=new Map<THREE.Material,THREE.ShaderMaterial>();
+  for(const [base,hex,warm,value] of [
+    [tile,0x686352,Math.sin(phase),Math.cos(phase*1.63)],
+    [tileLight,0x756f5d,Math.sin(phase),Math.cos(phase*1.63)],
+    [plaster,0xb5a784,Math.cos(phase*.79),Math.sin(phase*2.24)]
+  ] as const){
+    const m=paintMaterial(hex);
+    for(const color of [m.uniforms.pigment.value,m.uniforms.alternatePigment.value]){
+      color.multiplyScalar(1+.068*value);
+      color.r*=1+.035*warm;color.b*=1-.045*warm;
+    }
+    replacements.set(base,m);
+  }
+  root.traverse(n=>{
+    if(n instanceof THREE.Mesh && replacements.has(n.material))n.material=replacements.get(n.material)!;
+  });
+}

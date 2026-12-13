@@ -132,7 +132,7 @@ export const roadShader = `
   float mottling=(loam-.5)*.64+(clods-.5)*.29+(grit-.5)*.21*close;
   float drift=(noise(vec3(p*.79,2.4))-.5)*.74+(clods-.5)*.37+(grit-.5)*.13;
   float shoulder=edge+drift*min(1.,width);
-  float softness=mix(.33,.63,clamp(width-.4,0.,1.))+.25*(loam-.5);
+  float softness=mix(.39,.72,clamp(width-.4,0.,1.))+.25*(loam-.5);
   float road=1.-smoothstep(-softness,softness+.12,shoulder);
   float fringe=1.-smoothstep(.04,softness+.39,abs(shoulder));
   float scuffs=noise(vec3(p*vec2(3.2,7.5),3.9));
@@ -142,10 +142,10 @@ export const roadShader = `
   soil*=.935+mottling*.74;
   // Drier dust along the travelled centre, a darker damp lip where
   // material is pushed out. Preserve a broad wash through intersections.
-  vec3 packedEarth=clay*(.98+mottling*.55+(scuffs-.5)*.17);
-  packedEarth=mix(packedEarth,ink,.19*fringe*(.34+.87*clods));
-  vec3 earth=mix(soil,packedEarth,road);
-  earth*=1.-fringe*(.045+.14*growth);
+  vec3 packedEarth=clay*(1.024+mottling*.55+(scuffs-.5)*.17);
+  packedEarth=mix(packedEarth,ink,.13*fringe*(.34+.87*clods));
+  vec3 earth=mix(soil,packedEarth,.88*road);
+  earth*=1.-fringe*(.032+.105*growth);
   // Cart axles are 0.317 units wide. Break the grooves where dry dust
   // covers them and soften their widths at glancing camera angles.
   float rut=abs(wheel-.017*(clods-.5));

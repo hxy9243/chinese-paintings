@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
-  Minus,
+  Camera, SlidersHorizontal, Minus,
   Plus,
   RotateCcw,
   Move,
@@ -29,6 +29,7 @@ import { BOATS } from "./passageLayout";
 import { REFERENCE_AZIMUTH, SCROLL_STOPS, scrollPoint } from "./scrollLayout";
 
 type StudyApi = {
+  snapshot:()=>void;
   tour:(seconds:number|null,playing:boolean)=>void;
   invalidate:()=>void;
   view: (angle: number, pitch?: number) => void;
@@ -51,6 +52,9 @@ export default function Mock3D() {
   );
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const [panel,setPanel]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [saveError,setSaveError]=useState(false);
   const [originalOpen, setOriginalOpen] = useState(false);
   const [referenceArea,setReferenceArea]=useState<"bridge"|"bend"|"crossroads">("bridge");
   const [lang, setLang] = useState<"en" | "zh">("en"),
@@ -59,7 +63,7 @@ export default function Mock3D() {
     [roll, setRoll] = useState(0),
     [painted, setPainted] = useState(true),
     [palette,setPalette]=useState<ScenePalette>(()=>{try{return localStorage.getItem('qingming.palette')==='indigo-amber'?'indigo-amber':'silk';}catch{return 'silk';}}),
-    [artStyle,setArtStyle]=useState<ArtStyleId>(()=>{try{const v=localStorage.getItem('qingming.artStyle') as ArtStyleId|null;return v&&v in ART_STYLES?v:'jiehua-ink';}catch{return 'jiehua-ink';}}),
+    [artStyle,setArtStyle]=useState<ArtStyleId>(()=>{try{const v=localStorage.getItem('qingming.artStyle') as ArtStyleId|null;return v&&v in ART_STYLES?v:'baimiao-mineral';}catch{return 'baimiao-mineral';}}),
     [softness, setSoftness] = useState(70),
     [scrollControlsOpen, setScrollControlsOpen] = useState(false),
     [ready, setReady] = useState(false),
@@ -241,7 +245,11 @@ export default function Mock3D() {
       invalidate();
     }
     function interrupt(){if(tourTime!==null)setTourClock(null,false);}
-    function escape(e:KeyboardEvent){if(e.key==="Escape")interrupt();}
+    function escape(e:KeyboardEvent){
+      if(e.key!=="Escape"||originalDialog.current?.open)return;
+      if(tourTime!==null)interrupt();
+      else {setPanel(false);setScrollControlsOpen(false);}
+    }
     document.addEventListener("keydown",escape);
     renderer.domElement.addEventListener("pointerdown",interrupt,true);
     renderer.domElement.addEventListener("wheel",interrupt,true);
@@ -257,6 +265,28 @@ export default function Mock3D() {
       if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:39';
     }
     api.current = {
+      snapshot(){
+        // Render the current pose synchronously before WebGL discards its buffer.
+        setSaving(true);setSaveError(false);
+        try{
+          renderer.setPixelRatio(fullRatio);
+          renderer.setSize(el.clientWidth,el.clientHeight);
+          finish.resize(el.clientWidth,el.clientHeight);
+          previewResolution=false;
+          study.update(animationTime,camera,el.clientHeight,false);
+          finish.render(scene,camera,paintingEnabled?inkSoftness:0);
+          renderer.domElement.toBlob(blob=>{
+            setSaving(false);
+            if(!blob){setSaveError(true);return;}
+            const url=URL.createObjectURL(blob);
+            const a=document.createElement("a");
+            a.href=url;
+            a.download="Qingming-"+new Date().toISOString().slice(0,19).replaceAll(":","-")+".png";
+            document.body.append(a);a.click();a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
+          },"image/png");
+        }catch{setSaving(false);setSaveError(true);}
+      },
       tour:setTourClock,
       invalidate:()=>{last=performance.now();invalidate();},
       view: position,
@@ -409,6 +439,9 @@ export default function Mock3D() {
     };
   }, []);
   useEffect(()=>{api.current?.invalidate();},[paused]);
+  const screenshot=<button className="snapshot" title={t("Save screenshot","保存截图")} aria-label={t("Save screenshot","保存截图")} disabled={!ready||saving} onClick={()=>api.current?.snapshot()}>
+    <Camera size={17}/><span>{t("Screenshot","截图")}</span>
+  </button>;
   const soundButton=<button type="button" onClick={toggleSound} aria-pressed={sound}
       aria-label={t("Music and street ambience","古筝与街市声")} title={t("Music and street ambience","古筝与街市声")}>
     {sound?<Volume2 size={17}/>:<VolumeX size={17}/>}
@@ -423,6 +456,7 @@ export default function Mock3D() {
       data-softness={softness}
     >
       <audio ref={audio} src={import.meta.env.BASE_URL+"audio/bian.mp3"} preload="none" loop onPlaying={()=>setSound(true)} onPause={()=>setSound(false)} />
+      {saveError&&<div className="sound-error" role="alert">{t("Could not save image. Try again.","无法保存，请重试。")}</div>}
       {soundError&&<div className="sound-error" role="status">{t("Sound unavailable. Tap sound to retry.","声音暂不可用，请再试。")}</div>}
       <header className="study-header">
         <div className="study-wordmark">
@@ -433,6 +467,10 @@ export default function Mock3D() {
             <Clapperboard size={16}/>{t("Fly-by","飞览")}<span>39s</span>
           </button>
           {soundButton}
+          {screenshot}
+          <button className="panel-launch" aria-controls="settings" aria-expanded={panel} aria-label={t("Controls","设置")} onClick={()=>{setPanel(!panel);setScrollControlsOpen(false);}}>
+            {panel?<X size={17}/>:<SlidersHorizontal size={17}/>}<span>{t("Controls","设置")}</span>
+          </button>
         </div>
         <button
           onClick={() => setLang(lang === "en" ? "zh" : "en")}
@@ -447,7 +485,7 @@ export default function Mock3D() {
             className="scroll-explorer-toggle"
             aria-expanded={scrollControlsOpen}
             aria-controls="scroll-district-controls"
-            onClick={() => setScrollControlsOpen((open) => !open)}
+            onClick={() => {setPanel(false);setScrollControlsOpen((open) => !open);}}
           >
             <span>{t("Explore the scroll", "游览长卷")}</span>
             <ChevronDown size={15} aria-hidden="true" />
@@ -462,14 +500,14 @@ export default function Mock3D() {
               <button
                 key={stop.id}
                 disabled={!ready}
-                onClick={() => {api.current?.travel(stop.s, false, stop.depth, "yaw" in stop ? stop.yaw : 0);setReferenceArea(stop.id==="crossroads"?"crossroads":stop.id==="bend"?"bend":"bridge");}}
+                onClick={() => {setScrollControlsOpen(false);api.current?.travel(stop.s, false, stop.depth, "yaw" in stop ? stop.yaw : 0);setReferenceArea(stop.id==="crossroads"?"crossroads":stop.id==="bend"?"bend":"bridge");}}
               >
                 {lang === "en" ? stop.en : stop.zh}
               </button>
             ))}
             <button
               disabled={!ready}
-              onClick={() => api.current?.travel(0, true)}
+              onClick={() => {setScrollControlsOpen(false);api.current?.travel(0, true);}}
             >
               {t("Whole passage", "全景")}
             </button>
@@ -500,7 +538,7 @@ export default function Mock3D() {
             <input type="range" min="0" max={tourDuration} step=".01" ref={progress} defaultValue={0}
               aria-label={t("Fly-by position","飞览进度")} onInput={e=>api.current?.tour(e.currentTarget.valueAsNumber,tour==="playing")}/>
             <output ref={clock} aria-live="off">0:00 / 0:39</output>
-            {soundButton}
+            {soundButton}{screenshot}
             <button aria-label={t("Exit fly-by","退出飞览")} onClick={()=>api.current?.tour(null,false)}><X size={18}/></button>
           </div>}
           {painted && <div className="study-paper" aria-hidden="true" />}
@@ -570,6 +608,7 @@ export default function Mock3D() {
             )}
           </div>
         </div>
+        <aside id="settings" hidden={!panel} aria-label={t("Controls","设置")}>
         <section
           className="study-controls"
           aria-label={t("Camera views", "相机视角")}
@@ -728,6 +767,7 @@ export default function Mock3D() {
           </p>
           <p><a href="./figure-study.html">{t("Look closely at the people →", "放大细看人物 →")}</a></p>
         </footer>
+        </aside>
         <dialog
           ref={originalDialog}
           className="original-scroll-dialog"
