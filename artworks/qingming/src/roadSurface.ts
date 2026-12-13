@@ -11,7 +11,7 @@ import { bankCenter } from "./passageSpace";
 // Riverside crossroads street runs parallel to the curving west riverbank
 // between 34/33/29 and 31/23/7, meeting the E-W shop/inn street cleanly.
 export const CROSSROADS_ROUTES = [
-  [[-58, 7.8], [-45, 7.8], [-35.8, 7.8], [-27.5, 8.2], [-19.2, 8.6], [-17.8, 12.6], [-12.0, 12.6], [-4.0, 12.6], [3.5, 12.6], [6.4, 12.6]],
+  [[-102, 7.8], [-82,7.8], [-68,7.8], [-58, 7.8], [-45, 7.8], [-35.8, 7.8], [-27.5, 8.2], [-19.2, 8.6], [-17.8, 12.6], [-12.0, 12.6], [-4.0, 12.6], [3.5, 12.6], [6.4, 12.6]],
   [[-46.0, -30], [-40.0, -15.8], [-37.2, -9.5], [-34.6, -2.9], [-35.8, 4.0], [-35.8, 7.8], [-35.8, 16.0], [-35.8, 28.0]],
 ];
 
@@ -89,7 +89,7 @@ export const ROAD_SEGMENTS = [
     route.slice(1).map(([s, d], i) => ({
       a: { s: route[i][0], d: route[i][1] },
       b: { s, d },
-      width: r === 0 ? 0.95 : 1.15,
+      width: r === 0 ? (s<=-58?1.75:.95) : 1.15,
     })),
   ),
 ];

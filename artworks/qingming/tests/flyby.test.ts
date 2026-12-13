@@ -11,8 +11,8 @@ it('visits the market, bridge landing and low upstream view before revealing the
       expect(p.width).toBeGreaterThanOrEqual(width-1e-7);
       width=p.width;
     }
-    expect(width).toBeGreaterThanOrEqual(113.49);
+    expect(width).toBeGreaterThanOrEqual(154.99);
     expect(flybyPose(34,aspect)).toEqual(flybyPose(39,aspect));
-    expect(flybyPose(39,aspect)).toMatchObject({yaw:30,elevation:30,s:-10});
+    expect(flybyPose(39,aspect)).toMatchObject({yaw:30,elevation:30,s:-30});
   }
 });

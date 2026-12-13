@@ -535,3 +535,5 @@ body:has(.study-shell){overflow:hidden}
 #settings .paint-switch{width:100%}
 #settings .paint-switch button{width:auto;white-space:nowrap}
 @media(max-width:600px){.study-shell:has(.panel-launch[aria-expanded=true]) .scroll-explorer{display:none}}
+.original-strip .gate-strip{height:clamp(240px,42vh,440px);aspect-ratio:3050/750;overflow:hidden}
+.original-strip .gate-strip img{height:100%;width:auto;transform:translateX(-16.125%)}

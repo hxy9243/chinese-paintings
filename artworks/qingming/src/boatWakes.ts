@@ -4,6 +4,7 @@ import { BOATS, shoreDepth } from "./passageLayout";
 import { boatPose } from "./passageLife";
 import { BOAT_SPEED } from "./boatNavigation";
 import { scrollPoint } from "./scrollLayout";
+import { waterTime } from "./paintMaterial";
 import { palettePaper } from "./scenePalette";
 import { waterHeight } from "./riverSurface";
 
@@ -48,7 +49,7 @@ export function createBoatWakes() {
     depthWrite: false,
     side: THREE.DoubleSide,
     clipping: true,
-    uniforms: { palettePaper },
+    uniforms: { palettePaper, waterTime },
     vertexShader: `
       #include <clipping_planes_pars_vertex>
       attribute float opacity;attribute float across; varying float fade; varying vec3 brush;varying float widthCoord;
@@ -58,15 +59,21 @@ export function createBoatWakes() {
       }`,
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
-      uniform vec3 palettePaper; varying float fade; varying vec3 brush;varying float widthCoord;
+      uniform float waterTime; uniform vec3 palettePaper; varying float fade; varying vec3 brush;varying float widthCoord;
       ${paintingBoundaryShader}
       void main(){
         #include <clipping_planes_fragment>
         float grain=fract(sin(dot(floor(brush*80.),vec3(127.1,311.7,74.7)))*43758.5453);
-        float softEdge=1.-smoothstep(.15,1.,abs(widthCoord));
+        float wave=sin(dot(brush.xz,vec2(3.2,5.8))-waterTime*2.1);
+        float pulse=sin(dot(brush.xz,vec2(-7.8,2.2))+waterTime*1.38+wave);
+        float x=widthCoord+.14*wave;
+        float softEdge=1.-smoothstep(.35,1.,abs(widthCoord));
+        float foam=1.-smoothstep(.05,.59,abs(x-.16));
+        vec3 face=mix(vec3(.058,.19,.18),mix(palettePaper,vec3(.58,.8,.73),.37),foam);
+        float broken=.69+.2*wave+.11*pulse;
         float soak=paintingEdgeAlpha(brush);
         if(soak<.001)discard;
-        gl_FragColor=vec4(mix(palettePaper,vec3(.63,.77,.70),.16),fade*(.65+grain*.35)*softEdge*soak);
+        gl_FragColor=vec4(face,min(.86,fade*1.5)*(.76+grain*.24)*softEdge*soak*broken);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -96,12 +103,37 @@ export function createBoatWakes() {
                 const bow = layer === 3;
                 const sample = bow ? current : history[j + offset];
                 const fraction = age / LIFETIME;
-                const along = bow ? boat.length*.51-fraction*1.7 : -(boat.length*.5+layer*.1);
-                const spread=bow?Math.sin(fraction*Math.PI*.5)*boat.width*.72:boat.width*(.32+layer*.15)+age*(.018+layer*.014);
-                const width=bow?.035+fraction*.025:.035+age*.0025+layer*.007;
-                const across=side*spread+edge*width+Math.sin(age*.8-time*.45+index)*.018;
-                const s=sample.s+along*Math.cos(sample.angle)-across*Math.sin(sample.angle),
-                  d=sample.d+along*Math.sin(sample.angle)+across*Math.cos(sample.angle);
+                const along = bow
+                  ? boat.length * 0.51 - fraction * 1.7
+                  : -(boat.length * 0.5 + layer * 0.1);
+                // Phase crests move outwards through the hull history, with
+                // longer, higher shoulders for deep-draught barges.
+                const surge = Math.sin(
+                  age * 0.92 - time * 1.37 + index + layer * 2.09,
+                );
+                const breadth = Math.min(1.2, boat.width * 0.57 + 0.29);
+                const spread =
+                  (bow
+                    ? Math.sin(fraction * Math.PI * 0.5) * boat.width * 0.72
+                    : boat.width * (0.32 + layer * 0.15) +
+                      age * (0.022 + layer * 0.015)) +
+                  0.058 * surge * Math.sin(fraction * Math.PI);
+                const width =
+                  breadth *
+                  (bow
+                    ? 0.105 + fraction * 0.052
+                    : 0.107 + age * 0.003 + layer * 0.014);
+                const across =
+                  side * (spread + edge * width) +
+                  Math.sin(age * 0.8 - time * 0.45 + index) * 0.018;
+                const s =
+                    sample.s +
+                    along * Math.cos(sample.angle) -
+                    across * Math.sin(sample.angle),
+                  d =
+                    sample.d +
+                    along * Math.sin(sample.angle) +
+                    across * Math.cos(sample.angle);
                 const point = scrollPoint(s, d);
                 const onWater =
                   d > shoreDepth("far", s) + 0.08 &&
@@ -111,8 +143,7 @@ export function createBoatWakes() {
                 const continuous =
                   Math.hypot(sample.s - current.s, sample.d - current.d) <
                   BOAT_SPEED * LIFETIME * 2;
-                const crest =
-                  0.01 + Math.sin(age * 1.1 - time * 0.8 + layer) * 0.005;
+                const crest = 0.01 + surge * 0.005;
                 positions.setXYZ(
                   vertex,
                   point.x,
@@ -120,7 +151,7 @@ export function createBoatWakes() {
                   point.z,
                 );
                 const fade = bow
-                  ? Math.sin(fraction * Math.PI) ** 0.6 * 0.49
+                  ? Math.sin(fraction * Math.PI) ** 0.6 * 0.54
                   : (1 - fraction) ** 1.5 *
                     (0.46 - layer * 0.07 + Math.sin(age * 2.2 + index) * 0.09);
                 opacities.setX(vertex++, onWater && continuous ? fade : 0);

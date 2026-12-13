@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { paintingBoundaryShader } from "./paintingBoundary";
+import { PAINTING_BOUNDS, paintingBoundaryShader } from "./paintingBoundary";
 import {
   paletteAmount,
   palettePaper,
@@ -44,6 +44,7 @@ export function paintMaterial(
   bank = false,
   water = false,
   treePart?: "leaf" | "bark",
+  vertexPaint = false,
 ) {
   const foliage = treePart === "leaf";
   const surfaceKind = classifySurface(color, ground, bank, water, foliage);
@@ -75,11 +76,13 @@ export function paintMaterial(
     side: THREE.DoubleSide,
     vertexShader: `
       #include <clipping_planes_pars_vertex>
+      ${vertexPaint?"attribute vec3 silkWash, mineralWash; varying vec3 silkTone, mineralTone;":""}
       varying vec3 point; varying vec3 facing; varying vec3 brushPoint;
       uniform float water;uniform float waterTime;
       ${foliage ? "attribute vec3 leafData; varying vec2 leafWash;" : ""}
       ${riverShader}
       void main(){vec4 world=modelMatrix*vec4(position,1.);point=world.xyz;brushPoint=position;
+        ${vertexPaint?"silkTone=silkWash; mineralTone=mineralWash;":""}
         facing=normalize(mat3(modelMatrix)*normal);
         if(water>.5){world.y=waterHeight(riverPoint(world.xyz),waterTime);}
         ${treePart ? crownWind : ""}
@@ -96,6 +99,7 @@ export function paintMaterial(
       #include <clipping_planes_pars_fragment>
       uniform vec4 hullWashes[16];
       ${foliage ? "varying vec2 leafWash;" : ""}
+      ${vertexPaint?"varying vec3 silkTone, mineralTone;":""}
       uniform vec3 pigment;uniform vec3 alternatePigment;uniform float paletteAmount;uniform vec3 palettePaper;uniform vec3 paletteInk;
       uniform vec4 styleSurface;uniform vec4 styleFinish;uniform float surfaceKind;
       uniform vec3 roadPigment;uniform vec3 alternateRoadPigment;uniform float bank;
@@ -119,7 +123,7 @@ export function paintMaterial(
         float shade=.68+.32*sunDot;
         vec3 paper=palettePaper;
         float mineralMix=clamp(max(paletteAmount,mineralSat),0.,1.);
-        vec3 localPigment=mix(pigment,alternatePigment,mineralMix);
+        vec3 localPigment=${vertexPaint?"mix(silkTone,mineralTone,mineralMix)":"mix(pigment,alternatePigment,mineralMix)"};
         ${foliage ? `
         // Mineral green in the shade, gamboge at the ends of the shoots.
         float light=clamp(leafWash.x+.19*(wash-.5),0.,1.);
@@ -189,7 +193,8 @@ export function paintMaterial(
         painted=mix(painted,paper*1.06,clamp(sunHighlight,0.,.18));
 
         vec2 river=riverPoint(point);
-        float shore=shoreDistance(river);
+        float shore=river.x < -60. ? abs(river.x+76.)-3.16 : shoreDistance(river);
+        if(bank>.5 && river.x < -60. && shore<0.)discard;
         if(water>.5){
           float flow=noise(vec3((river.x-waterTime*.06)*.8,river.y*1.8,4.));
           float underwash=noise(vec3(river*.65,19.));
@@ -220,21 +225,36 @@ export function paintMaterial(
           }
           painted=mix(painted,vec3(.03,.09,.085),soak*(.34+.32*flow));
           painted=mix(painted,vec3(.034,.175,.16),(.21+.23*flow)*(1.-shallows)*mineralMix);
-          float streak=sin(river.y*26.+sin(river.x*1.8-waterTime*.48)*1.8+sin(river.y*7.));
-          float glint=smoothstep(.84,.98,streak)*smoothstep(.44,.81,noise(vec3(river.x*.85-waterTime*.28,river.y*6.,8.)));
-          painted=mix(painted,paper,glint*.29*(1.-soak));
+          // Two oblique wave trains travel at different phase speeds. Reflect
+          // the sky on the rising face and the bank in the neighbouring trough.
+          float t=waterTime;
+          float gust=noise(vec3(river*vec2(.43,.72)-vec2(.19,.09)*t,8.));
+          float swell=sin(1.8*river.x+3.1*river.y-t*1.1);
+          float crossSea=sin(4.7*river.x-6.3*river.y-t*1.7);
+          float chop=sin(1.9*river.x+17.2*river.y-t*2.7+1.4*swell+.64*crossSea);
+          float crest=.53*swell+.28*crossSea+.43*chop;
+          float wind=smoothstep(.2,.79,gust)*(.92-.51*shallows);
+          float filterWidth=min(.5,fwidth(crest));
+          float gleam=smoothstep(.55-filterWidth,1.06+filterWidth,crest);
+          float shade=smoothstep(.21,.99,-crest);
+          painted=mix(painted,vec3(.045,.15,.14),shade*(.055+.23*wind));
+          painted=mix(painted,sky,gleam*(.11+.52*wind)*(1.-.71*soak));
           float light=pow(max(0.,dot(reflect(-normalize(vec3(-.4,1.,.6)),normal),eye)),55.);
-          float caustic=pow(.5+.5*sin(river.x*15.+sin(river.y*9.-waterTime*.7)*1.8-waterTime),16.);
-          painted+=vec3(.16,.18,.15)*light*.8;
-          painted=mix(painted,paper,caustic*(.035+shallows*.08));
-          float ripple=sin(river.y*35.+sin(river.x*2.3-waterTime*.6)*1.7+waterTime*.45);
-          painted=mix(painted,paper,smoothstep(.94,1.,ripple)*smoothstep(.50,.73,flow)*.19);
+          painted+=vec3(.13,.15,.13)*light*(.34+gust*.83);
+          // The lower timber crossing casts a broken shadow across the moat.
+          if(river.x < -60.){
+            float span=1.-smoothstep(1.51,2.45,abs(q.y-7.72));
+            painted=mix(painted,vec3(.065,.11,.089),.43*span+.19*shallows);
+          }
+          // Short waves lap against the quay.
+          float lapping=sin(shore*13.+t*2.25+1.6*swell+.7*crossSea);
+          painted=mix(painted,sky,smoothstep(.65,1.,lapping)*shallows*.26*flow);
         }
         if(bank>.5){
           painted=mix(painted,localPigment,.46);
           // Let the earth wash disperse ahead of the outer silk fade.
           // Keep buildings, trunks and traffic on their shared edge mask.
-          vec2 margin=abs(scrollCoord-vec2(-10.,0.))-vec2(44.,23.);
+          vec2 margin=abs(scrollCoord-vec2(${PAINTING_BOUNDS.centerS}.,0.))-vec2(${PAINTING_BOUNDS.halfS}.,${PAINTING_BOUNDS.halfD}.);
           float wick=noise(vec3(scrollCoord*.45,12.))*.7+noise(vec3(scrollCoord*1.9,10.))*.3;
           float bleed=smoothstep(-2.1,5.2,max(margin.x,margin.y)+(wick-.5)*2.7);
           painted=mix(painted,paper,bleed*(.45+.42*wick));
@@ -259,6 +279,11 @@ export function paintMaterial(
           painted=mix(painted,tileShade,.26*mineralMix);
         }
         painted=mix(painted,pow(max(painted,vec3(0.)),vec3(1.12)),.68*mineralMix);
+        // Deep shade under the city tower continues across the road, door
+        // leaves and through-traffic so the open tunnel reads at a low angle.
+        float passage=(1.-smoothstep(2.2,4.92,abs(scrollCoord.x+89.)))*
+          (1.-smoothstep(2.15,2.43,abs(scrollCoord.y-7.8)))*(1.-smoothstep(4.,4.38,point.y));
+        painted*=1.-.64*passage;
         vec3 result=mix(localPigment*shade,painted,painting);
         float alpha=paintingEdgeAlpha(point);
         if(alpha<.001)discard;

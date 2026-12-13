@@ -1,6 +1,6 @@
 # 清明小景 · Living Ink
 
-An interactive 3D ink study of the Rainbow Bridge passage in Zhang Zeduan’s **Along the River During the Qingming Festival**.
+An interactive 3D ink study from Rainbow Bridge to the city gate in Zhang Zeduan’s **Along the River During the Qingming Festival**.
 
 **Fly-by** runs the 39-second Rainbow Bridge camera sequence in the live 3D scene. It crosses the market, looks upstream, then reveals the full scroll. Pause or seek with the transport. Drag, scroll, or press Escape to return to manual exploration.
 
@@ -23,16 +23,17 @@ npm run test:e2e
 npm run qingming:build
 ```
 
-Open the local address printed by Vite. The private Sites project is recorded in `.openai/hosting.json`; public access remains disabled.
+Open the local address printed by Vite. The [public gallery](https://qingming-rainbow-bridge.kevinhu92.chatgpt.site/qingming/) serves the same scene.
 
 ## Explore
 
 - Drag to turn and tilt; use the three sliders for ±30° rotation on each axis.
 - Right-drag to pan; pinch or scroll to zoom. Reset restores the authored view.
-- Focus on the bridge, far-bank shops, river bend, or whole passage.
+- The painting fills the window. Open the side panel to change the palette or camera. New viewers start in Baimiao. Screenshot saves the scene as a PNG without the controls.
+- In Explore the scroll, choose a landmark and open Reference crop to compare the model with the scroll. Direct links include `?view=moat`, `?view=gate`, `?view=portal` and `?view=whole`. The city gate marks the left end of the model. Its depth and the hidden side of the tower are inferred.
 - Horse carts travel one way along the open main street and over the bridge. Boats pass in opposite lanes and enter from both sides.
-- People enter from the street edges, walk across the streets and bridge, pause, turn back, yield, and browse the market. Waterfront paths have their own walkers; standing figures, boat crews, and drivers also have gentle idle motion.
-- Layered pigment glazes, drifting water washes, fading stern wakes, varied cloth colors, and spring greens enrich the painted finish. Ordinary buildings use muted unglazed gray tiles in both palettes.
+- People enter from the street edges, walk across the streets and bridge, yield to traffic, and continue to the next exit. Waterfront paths have their own walkers; standing figures, boat crews, and drivers also have gentle idle motion.
+- Layered pigment glazes, moving wind ripples, curling boat wakes, varied cloth colors, and spring greens enrich the painted finish. Ordinary buildings use muted unglazed gray tiles in both palettes.
 - Pause life freezes the whole scene. Reduced-motion preference starts paused.
 - Compare the ink treatment with the plain model, and adjust ink softness.
 - Open the reference crop to compare with the original painting.

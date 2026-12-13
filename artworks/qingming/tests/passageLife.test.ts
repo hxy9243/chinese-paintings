@@ -159,8 +159,8 @@ describe("life in the reference passage", () => {
       (n) => n.name === "walking-person",
     );
     const ripples = study.group.getObjectByName(
-      "river-ripples",
-    ) as THREE.LineSegments;
+      "boat-wakes",
+    ) as THREE.Mesh;
     expect(boats).toHaveLength(BOATS.length);
     expect(people).toHaveLength(WALKER_COUNT);
     const geometry = ripples.geometry;

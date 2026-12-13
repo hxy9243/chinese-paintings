@@ -4,9 +4,9 @@ import {paintMaterial,createDryInk} from '../src/paintMaterial';
 import {createBoatWakes} from '../src/boatWakes';
 describe('shared paper edge',()=>{
  it('preserves the interior and fully removes the exterior on every side',()=>{
-  for(const [s,d] of [[-54,0],[34,0],[0,-23],[0,23]])expect(paintingEdgeAlpha(s,d)).toBe(1);
-  for(const [s,d] of [[-57,0],[37,0],[0,-26],[0,26]]){expect(paintingEdgeAlpha(s,d)).toBeGreaterThan(0);expect(paintingEdgeAlpha(s,d)).toBeLessThan(.8);}
-  for(const [s,d] of [[-61,0],[41,0],[0,-30],[0,30],[-61,30]])expect(paintingEdgeAlpha(s,d)).toBe(0);
+  for(const [s,d] of [[-94,0],[34,0],[0,-23],[0,23]])expect(paintingEdgeAlpha(s,d)).toBe(1);
+  for(const [s,d] of [[-97,0],[37,0],[0,-26],[0,26]]){expect(paintingEdgeAlpha(s,d)).toBeGreaterThan(0);expect(paintingEdgeAlpha(s,d)).toBeLessThan(.8);}
+  for(const [s,d] of [[-101,0],[41,0],[0,-30],[0,30],[-101,30]])expect(paintingEdgeAlpha(s,d)).toBe(0);
  });
  it('fades smoothly while people move through the edge',()=>{
   let previous=1;

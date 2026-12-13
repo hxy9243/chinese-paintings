@@ -7,11 +7,12 @@ import { waterHeight } from "../src/riverSurface";
 import { REFERENCE_AZIMUTH } from "../src/scrollLayout";
 
 describe("irregular street journeys and painted wakes", () => {
-  it("pauses and reverses real walkers, and recycles only beyond the visible terrain", () => {
+  it("maintains destinations through delays, and recycles only beyond the visible terrain", () => {
     let previous = pedestrianPoses(0, 9243),
       wraps = 0;
-    const stopped = new Set<number>(),
-      reversed = new Set<number>();
+    let travelledSteps = 0,
+      reverseSteps = 0;
+    const stopped = new Set<number>();
     const initialDirection = previous.map((p) =>
       Math.sign(Math.cos(p.angle - BRIDGE.angle)),
     );
@@ -37,14 +38,19 @@ describe("irregular street journeys and painted wakes", () => {
           const traveled =
             (p.s - previous[i].s) * Math.cos(BRIDGE.angle) +
             (p.d - previous[i].d) * Math.sin(BRIDGE.angle);
-          if (distance < 1 && traveled * initialDirection[i] < -0.001)
-            reversed.add(i);
+          if (distance < 1 && Math.abs(traveled) > 0.001) {
+            travelledSteps++;
+            if (traveled * initialDirection[i] < 0) {
+              reverseSteps++;
+            }
+          }
         }
       });
       previous = people;
     }
-    expect(stopped.size).toBe(MAIN_STREET_WALKERS);
-    expect(reversed.size).toBeGreaterThan(MAIN_STREET_WALKERS * 0.8);
+    expect(stopped.size).toBeGreaterThan(MAIN_STREET_WALKERS * 0.25);
+    expect(travelledSteps).toBeGreaterThan(MAIN_STREET_WALKERS * 1000);
+    expect(reverseSteps).toBe(0);
     expect(wraps).toBeGreaterThan(0);
   }, 30000);
   it("replays the same absolute time after seeking and different frame cadences", () => {

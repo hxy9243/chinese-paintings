@@ -26,7 +26,7 @@ import { advanceSceneTime } from "./peopleMotion";
 import { PALETTES, ART_STYLES, ART_STYLE_LIST, type ScenePalette, type ArtStyleId } from "./scenePalette";
 import { boatPose } from "./passageLife";
 import { BOATS } from "./passageLayout";
-import { REFERENCE_AZIMUTH, SCROLL_STOPS, scrollPoint } from "./scrollLayout";
+import { REFERENCE_AZIMUTH, SCROLL_STOPS, type ScrollStop, scrollPoint } from "./scrollLayout";
 
 type StudyApi = {
   snapshot:()=>void;
@@ -34,7 +34,7 @@ type StudyApi = {
   invalidate:()=>void;
   view: (angle: number, pitch?: number) => void;
   roll: (angle: number) => void;
-  travel: (s: number, overview?: boolean, depth?: number, yaw?:number) => void;
+  travel: (stop?:ScrollStop) => void;
   zoom: (factor: number) => void;
   reset: () => void;
   painting: (enabled: boolean) => void;
@@ -56,7 +56,7 @@ export default function Mock3D() {
   const [saving,setSaving]=useState(false);
   const [saveError,setSaveError]=useState(false);
   const [originalOpen, setOriginalOpen] = useState(false);
-  const [referenceArea,setReferenceArea]=useState<"bridge"|"bend"|"crossroads">("bridge");
+  const [referenceArea,setReferenceArea]=useState<"bridge"|"bend"|"crossroads"|"gate">("bridge");
   const [lang, setLang] = useState<"en" | "zh">("en"),
     [angle, setAngle] = useState(DEFAULT_VIEW_ANGLE),
     [pitch, setPitch] = useState(0),
@@ -296,14 +296,16 @@ export default function Mock3D() {
           THREE.MathUtils.clamp(degrees, -CAMERA_LIMITS.roll, CAMERA_LIMITS.roll),
         );
       },
-      travel(s, overview = false, depth = 0,yaw=0) {
-        controls.target.copy(scrollPoint(overview?-10:s, overview?-1:depth));
-        controls.target.y = 1.1;
-        camera.zoom = overview ? defaultZoom : 1.8;
+      travel(stop) {
+        controls.target.copy(scrollPoint(stop?.s??-30,stop?.depth??-1));
+        controls.target.y=stop?.height??1.1;
+        camera.zoom=stop ? stop.zoom??1.8 : Math.min((camera.right-camera.left)/146,(camera.top-camera.bottom)/43);
         camera.updateProjectionMatrix();
-        rollAngle = 0;
+        rollAngle=0;
         setRoll(0);
-        position(yaw, 0);
+        if(stop)setReferenceArea(stop.reference);
+        position(stop?.yaw??0,stop?.pitch??0);
+        invalidate();
       },
       painting(enabled) {
         invalidate();
@@ -332,6 +334,9 @@ export default function Mock3D() {
       },
     };
     let animationTime = 0;
+    const requestedView=new URLSearchParams(location.search).get("view");
+    const initialStop=SCROLL_STOPS.find(stop=>stop.id===requestedView);
+    if(initialStop||requestedView==="whole")api.current.travel(initialStop);
     study.update(0);
     let resumeSound=false;
     const resetFrameClock=()=>{
@@ -500,14 +505,14 @@ export default function Mock3D() {
               <button
                 key={stop.id}
                 disabled={!ready}
-                onClick={() => {setScrollControlsOpen(false);api.current?.travel(stop.s, false, stop.depth, "yaw" in stop ? stop.yaw : 0);setReferenceArea(stop.id==="crossroads"?"crossroads":stop.id==="bend"?"bend":"bridge");}}
+                onClick={() => {setScrollControlsOpen(false);api.current?.travel(stop);}}
               >
                 {lang === "en" ? stop.en : stop.zh}
               </button>
             ))}
             <button
               disabled={!ready}
-              onClick={() => {setScrollControlsOpen(false);api.current?.travel(0, true);}}
+              onClick={() => {setScrollControlsOpen(false);api.current?.travel();}}
             >
               {t("Whole passage", "全景")}
             </button>
@@ -788,14 +793,18 @@ export default function Mock3D() {
             )}
           </p>
           <label>{t("Reference passage", "对照画段")} {" "}
-            <select aria-label={t("Reference passage", "对照画段")} value={referenceArea} onChange={e=>setReferenceArea(e.target.value as "bridge"|"bend"|"crossroads")}>
+            <select aria-label={t("Reference passage", "对照画段")} value={referenceArea} onChange={e=>setReferenceArea(e.target.value as "bridge"|"bend"|"crossroads"|"gate")}>
               <option value="bridge">{t("Rainbow Bridge", "虹桥")}</option>
               <option value="bend">{t("River bend and landings", "河湾与码头")}</option>
+              <option value="gate">{t("City gate and moat","城楼与濠桥")}</option>
               <option value="crossroads">{t("Western crossroads", "西街十字路口")}</option>
             </select>
           </label>
           <div ref={originalStrip} className="original-strip">
-            {originalOpen && (
+            {originalOpen && referenceArea==="gate" && <div className="gate-strip">
+              <img src={import.meta.env.BASE_URL+"reference/original-scroll.webp"} alt={t("Gate tower, moat and carts in the original scroll","原作中的城楼、濠桥与车马")}/>
+            </div>}
+            {originalOpen && referenceArea!=="gate" && (
               <img
                 src={`${import.meta.env.BASE_URL}reference/${referenceArea==="crossroads"?"chicago-crossroads.png":referenceArea==="bend"?"chicago-river-bend.png":"chicago-rainbow-bridge.png"}`}
                 alt={t(

@@ -26,7 +26,7 @@ function routePoint(route:readonly (readonly number[])[], distance:number, later
 // reserves its whole wandering space, so the moving street crowd and riders
 // pass around them instead of through them.
 export const CROSSROADS_PEOPLE:PassagePoint[]=[];
-for(const [route,start,spacing,shoulder] of [[0,7,3.1,1.75],[1,3,3.4,2.05]] as const)
+for(const [route,start,spacing,shoulder] of [[0,51,3.1,1.75],[1,3,3.4,2.05]] as const)
   for(let k=0;CROSSROADS_PEOPLE.length<(route?18:9)&&k<40;k++){
     const p=routePoint(CROSSROADS_ROUTES[route],start+k*spacing,(k%2?1:-1)*shoulder);
     if(!p)break;

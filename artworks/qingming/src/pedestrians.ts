@@ -1,6 +1,7 @@
 import {
   BRIDGE,
-  BRIDGE_PEOPLE_PER_SIDE, bridgeStation,
+  BRIDGE_PEOPLE_PER_SIDE,
+  bridgeStation,
   HALLS,
   onBank,
   GROUND_Y,
@@ -32,11 +33,14 @@ import {
 // The western street network (crossroads streets, turning routes and the shop
 // street that joins the main street and crosses the bridge) has a third
 // population, plus a few riders on horseback in the same simulation.
-export const MAIN_STREET_WALKERS = 128;
+export const MAIN_STREET_WALKERS = 156;
 export const BANK_WALKERS = 48;
 // Walkers per western route, in streetRoutes() order.
-export const WEST_ROUTE_WALKERS = [34, 28, 20, 20, 22] as const;
-export const WEST_STREET_WALKERS = WEST_ROUTE_WALKERS.reduce((a, b) => a + b, 0);
+export const WEST_ROUTE_WALKERS = [46, 28, 30, 30, 22] as const;
+export const WEST_STREET_WALKERS = WEST_ROUTE_WALKERS.reduce(
+  (a, b) => a + b,
+  0,
+);
 export const BANK_START = MAIN_STREET_WALKERS;
 export const WEST_START = BANK_START + BANK_WALKERS;
 export const WALKER_COUNT = WEST_START + WEST_STREET_WALKERS;
@@ -51,8 +55,6 @@ const STEP = 0.2,
   // Interpolation clearance between fixed steps, including bank bends.
   MARGIN = 0.06,
   CELL = 0.6,
-  // A street walker or rider stuck this many steps turns back.
-  PATIENCE = 20,
   // Steps spent in the other lane when overtaking someone who has stopped.
   PASSING = 15,
   EDGE = 40;
@@ -65,7 +67,7 @@ type Actor = {
   stride: number;
   heading: number;
   moving: boolean;
-  scheduled: boolean;
+
   recycled: boolean;
   blocked: number;
   passing: number;
@@ -215,7 +217,7 @@ function prepareEnvironment() {
   );
   STATIC_OBSTACLES.forEach((o) => add({ s: o.s, d: o.d, r: o.radius }));
   for (let i = 0; i < BRIDGE_PEOPLE_PER_SIDE * 2; i++) {
-    const p=bridgePoint(bridgeStation(i), i % 2 ? 1.34 : -1.34);
+    const p = bridgePoint(bridgeStation(i), i % 2 ? 1.34 : -1.34);
     add({ ...p, r: PERSON_RADIUS + 0.008 });
   }
 }
@@ -333,10 +335,12 @@ function laneTarget(index: number, a: Actor, time: number, id: number) {
     sway = Math.sin(time * 0.19 + id);
   // An overtaking walker briefly takes the other lane.
   const lane = a.passing > 0 ? -a.direction : a.direction;
+  if (k === "route" && route(index).join && a.q > route(index).polyLength - 3.5)
+    return a.direction;
   // The two main-street lanes on each side are only 0.36 apart, barely more
   // than two walkers' clearance; any lateral wander makes opposing walkers
   // collide head-on and knot up, so main-street lanes stay exact.
-  if (k === "main") return lane > 0 ? 0.52 : 0.88;
+  if (k === "main") return lane > 0 ? 0.51 : 0.89;
   if (isRider(index)) return sway * 0.08;
   // Keep left; see streetRoutes.
   return (lane > 0 ? 1 : -1) * (0.92 - variation + sway * 0.03);
@@ -352,10 +356,10 @@ function initial(seed: number): Actor[] {
     let desired: number;
     if (main)
       desired =
-        -24 +
+        -38 +
         ((Math.floor(i / 2) + 0.15 + randomUnit(id, 1) * 0.45) /
           (MAIN_STREET_WALKERS / 2)) *
-          48;
+          76;
     else if (k === "bank")
       desired =
         ((Math.floor((i - BANK_START) / 4) + 0.2 + randomUnit(id, 1) * 0.6) /
@@ -366,18 +370,32 @@ function initial(seed: number): Actor[] {
       desired =
         ((m.k + 0.2 + randomUnit(id, 1) * 0.6) / m.count) * perimeter(i);
     }
-    const direction = k !== "bank" && randomUnit(id, 2) < 0.5 ? -1 : 1;
+    // Stagger incoming and outgoing traffic on both sides of the bridge.
+    // The two merging paths are outbound from the bridge to the shops.
+    // Through traffic keeps both directions on the main road.
+    const direction = main
+      ? Math.floor(i / 2) % 2
+        ? 1
+        : -1
+      : k === "route" && route(i).join
+        ? -1
+        : k !== "bank" && randomUnit(id, 2) < 0.5
+          ? -1
+          : 1;
     const actor: Actor = {
       q: desired,
       lateral: 0,
       direction,
-      speed: isRider(i)
-        ? RIDE_SPEED.min + randomUnit(id, 5) * (RIDE_SPEED.max - RIDE_SPEED.min)
-        : WALK_SPEED.min + randomUnit(id, 5) * (WALK_SPEED.max - WALK_SPEED.min),
+      speed: main
+        ? 0.34 + 0.025 * randomUnit(id, 5)
+        : isRider(i)
+          ? RIDE_SPEED.min +
+            randomUnit(id, 5) * (RIDE_SPEED.max - RIDE_SPEED.min)
+          : WALK_SPEED.min +
+            randomUnit(id, 5) * (WALK_SPEED.max - WALK_SPEED.min),
       stride: 0,
       heading: 0,
       moving: false,
-      scheduled: activityClock(i, 0, seed).moving,
       recycled: false,
       blocked: 0,
       passing: 0,
@@ -385,8 +403,8 @@ function initial(seed: number): Actor[] {
     actor.lateral =
       k === "main"
         ? direction > 0
-          ? 0.52
-          : 0.88
+          ? 0.51
+          : 0.89
         : k === "route"
           ? laneTarget(i, actor, 0, id)
           : 0;
@@ -395,9 +413,9 @@ function initial(seed: number): Actor[] {
     for (let attempt = 0; attempt < 2400; attempt++) {
       const q = main
         ? Math.max(
-            -24,
+            -38,
             Math.min(
-              24,
+              38,
               desired + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.08,
             ),
           )
@@ -483,20 +501,21 @@ function advance(states: Actor[], time: number, seed: number): Actor[] {
       id = i + seed * 101,
       k = kind(i),
       rider = isRider(i);
-    const scheduled = activityClock(i, time, seed).moving;
-    if (
-      k !== "bank" &&
-      scheduled &&
-      !old.scheduled &&
-      randomUnit(id, Math.floor(time / 18) + 80) < (rider ? 0.1 : 0.2)
-    )
-      a.direction *= -1;
-    a.scheduled = scheduled;
+    // Through traffic keeps its destination across pauses. Only stop for
+    // browsing along the shops, leaving narrow approaches and crossings open.
+    const atShops =
+      k === "main"
+        ? Math.abs(a.q) > 14 && Math.abs(a.q) < 24
+        : k === "route" &&
+          onMainPart(i, a.q) === null &&
+          Math.abs(points[i].s + 35.8) > 2;
+    const scheduled =
+      rider || !atShops || i % 3 !== 0 || activityClock(i, time, seed).moving;
     let advanced = false;
     a.passing = Math.max(0, old.passing - 1);
     if (scheduled) {
       const target = laneTarget(i, a, time, id);
-      const rate = k === "route" ? 0.4 : 0.09;
+      const rate = k === "route" ? 0.4 : 0.2;
       const lateralStep = Math.max(
         -rate * STEP,
         Math.min(rate * STEP, target - a.lateral),
@@ -510,9 +529,10 @@ function advance(states: Actor[], time: number, seed: number): Actor[] {
       // Try a normal step, a slower step and then a small passing sidestep.
       for (const [forward, sideways] of [
         [1, lateralStep],
-        [0.5, lateralStep],
+        [1, 0],
+        [0.55, lateralStep],
+        [0.25, 0],
         [0, lateralStep],
-        [0, -lateralStep || rate * 0.9 * STEP],
       ]) {
         let q = old.q + distance * forward,
           recycled = false;
@@ -532,6 +552,11 @@ function advance(states: Actor[], time: number, seed: number): Actor[] {
         if (forward === 0 && Math.abs(lateral - old.lateral) < 0.00001)
           continue;
         const p = location(i, q, lateral);
+        if (
+          !recycled &&
+          Math.hypot(p.s - points[i].s, p.d - points[i].d) > 0.108
+        )
+          continue;
         if (!clear(p, i, q)) continue;
         remove(i);
         const traveled = recycled
@@ -549,18 +574,52 @@ function advance(states: Actor[], time: number, seed: number): Actor[] {
         break;
       }
     }
-    if (k === "bank") {
-      // A quay walk turns back at a building or occupied bank stretch.
-      if (scheduled && !a.moving) a.direction *= -1;
-    } else {
-      // Someone held up head-on in a crowd turns back after a while rather
-      // than standing in a permanent knot (the cause of the frozen streets).
-      a.blocked = scheduled && !advanced ? old.blocked + 1 : 0;
-      if (a.blocked === 2 && !a.passing && !rider && k === "route") a.passing = PASSING;
-      if (a.blocked > PATIENCE) {
+    // Never bounce off a neighbour. Give them a chance to clear the
+    // crossing, then commit to a passing side until the shoulders are clear.
+    a.blocked = scheduled && !advanced ? old.blocked + 1 : 0;
+    if (
+      a.blocked === 2 &&
+      !a.passing &&
+      !rider &&
+      k === "route" &&
+      onMainPart(i, a.q) === null
+    )
+      a.passing = PASSING;
+    if (
+      a.blocked >= 2 &&
+      k === "route" &&
+      onMainPart(i, a.q) === null &&
+      (a.passing || rider)
+    ) {
+      // Unjam an angled merge by stepping back just far enough to yield.
+      const q = old.q - a.direction * a.speed * STEP * 0.6;
+      const yieldSpot = location(i, q, a.lateral);
+      if (clear(yieldSpot, i, q)) {
+        remove(i);
+        points[i] = yieldSpot;
+        shapes[i] = discs(i, yieldSpot);
+        insert(i);
+        a.q = q;
+        a.moving = true;
+        a.stride -= a.speed * STEP * 9;
+      }
+    }
+    if (k === "bank" && a.blocked >= 3) {
+      const q = old.q + a.direction * a.speed * STEP;
+      if (!environmentClear(location(i, q, old.lateral), i, q)) {
         a.direction *= -1;
         a.blocked = 0;
       }
+    }
+    // Stagger the last resort so two locked walkers never pivot in unison.
+    if (
+      k !== "main" &&
+      !(k === "route" && route(i).join) &&
+      a.blocked > (k === "route" ? (rider ? 18 : 14) : 13) + (i % 8)
+    ) {
+      a.direction *= -1;
+      a.blocked = 0;
+      a.passing = 0;
     }
     const desired =
       location(i, a.q, a.lateral).angle + (a.direction < 0 ? Math.PI : 0);
@@ -568,7 +627,7 @@ function advance(states: Actor[], time: number, seed: number): Actor[] {
       Math.sin(desired - old.heading),
       Math.cos(desired - old.heading),
     );
-    const turnRate = rider ? 1.2 : 2;
+    const turnRate = rider ? 1.2 : 1.85;
     a.heading =
       old.heading + Math.max(-turnRate * STEP, Math.min(turnRate * STEP, turn));
   }
@@ -603,7 +662,9 @@ export function pedestrianPoses(time: number, seed = 0): WalkPose[] {
       angle: a.heading + turn * t,
       track: p.angle,
       moving: b.moving,
-      strideWeight: (a.moving?1:0)+(Number(b.moving)-Number(a.moving))*t*t*(3-2*t),
+      strideWeight:
+        (a.moving ? 1 : 0) +
+        (Number(b.moving) - Number(a.moving)) * t * t * (3 - 2 * t),
       stride: a.stride + (b.stride - a.stride) * t,
     };
   });

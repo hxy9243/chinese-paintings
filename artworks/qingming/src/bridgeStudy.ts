@@ -1,3 +1,4 @@
+import {gateDistrict} from "./westGate";
 import {buildRoadAnimal} from "./roadAnimals";
 import {palm,reach} from "./livingActions";
 import { walkCycle,browse,inspectWare,shelterInk,groundInk,sweepOar,haulLine } from "./livingActions";
@@ -47,14 +48,12 @@ import {
   WALKER_COUNT,
   BRIDGE_WALKERS,
   BRIDGE_OBSERVERS,
-  RIPPLE_COUNT,
   boatPose,
   walkPose,
   residentPose,
   observerPose,
   SHOP_VISITORS,
   shopperPose,
-  riverRipple,
   MAIN_STREET_RIDERS,
   mainRiderPose,
   STREET_RIDERS,
@@ -74,7 +73,7 @@ import { bridgeActivity, bridgeRole, bridgeVariant } from "./bridgeActivity";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createBoatWakes } from "./boatWakes";
 import { bankSection, buildBankFace, buildBridgeFoundations } from "./riverbanks";
-import { riverGeometry, waterHeight } from "./riverSurface";
+import { riverGeometry } from "./riverSurface";
 
 // A shallow, camera-constrained diorama. Hidden façades are intentionally plain.
 // The original passage runs from the near lower-left approach to the far upper-right.
@@ -84,7 +83,7 @@ export const CAMERA_LIMITS = { yaw: 85, pitchMin: -27, pitchMax: 45, roll: 45 } 
 // Elevation ranges from 8° to 80° above ground.
 export const ELEVATION = THREE.MathUtils.degToRad(55);
 const ink = createDryInk();
-const riverInk = createDryInk(0.38);
+
 const mat = paintMaterial;
 const wood = mat(0x9f814f),
   dark = mat(0x514a3b),
@@ -337,7 +336,11 @@ function horseCart(parent: THREE.Group, index: number, kind: TrafficKind = CART_
   return {group:g,wheels,animal,reins};
 }
 // Batch the static model: details should not require hundreds of draw calls.
-function batchStatic(group: THREE.Group) {
+// Architecture can have many washes in a single building. Pack the two
+// pigment values per vertex so changing palettes still costs one draw per
+// shader family. Keep materials with other shader behaviour separate.
+const timberBatch=paintMaterial(0x73563c,false,false,false,undefined,true);
+function batchStatic(group: THREE.Group, packTimber=false) {
   group.updateWorldMatrix(true, true);
   const inverse = group.matrixWorld.clone().invert();
   const batches = new Map<
@@ -346,7 +349,7 @@ function batchStatic(group: THREE.Group) {
   >();
   group.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh || obj instanceof THREE.Line)) return;
-    const material = obj.material as THREE.Material;
+    let material = obj.material as THREE.Material;
     let geometry = obj.geometry.clone();
     if (obj instanceof THREE.Line && !(obj instanceof THREE.LineSegments)) {
       const source = geometry.getAttribute("position"),
@@ -371,6 +374,17 @@ function batchStatic(group: THREE.Group) {
     }
     geometry.applyMatrix4(inverse.clone().multiply(obj.matrixWorld));
     geometry.deleteAttribute("uv");
+    if(packTimber && obj instanceof THREE.Mesh && material instanceof THREE.ShaderMaterial &&
+       material.uniforms.surfaceKind?.value===5 && !geometry.hasAttribute("silkWash")){
+      for(const [attr,key] of [["silkWash","pigment"],["mineralWash","alternatePigment"]]){
+        const tint=material.uniforms[key].value as THREE.Color;
+        const data=new Uint8Array(3*geometry.attributes.position.count);
+        const r=Math.round(255*tint.r),g=Math.round(255*tint.g),b=Math.round(255*tint.b);
+        for(let j=0;j<data.length;j+=3){data[j]=r;data[j+1]=g;data[j+2]=b;}
+        geometry.setAttribute(attr,new THREE.BufferAttribute(data,3,true));
+      }
+      material=timberBatch;
+    }
     const batch = batches.get(material) ?? {
       geometries: [],
       lines: obj instanceof THREE.Line,
@@ -409,7 +423,9 @@ function bank(parent: THREE.Group, side: "near" | "far") {
   }
   // Continue dry land beyond the crop without joining the opposite bank.
   const back=side==="far"?TERRAIN_BOUNDS.dMin:TERRAIN_BOUNDS.dMax;
-  const expanded=[...coast,[TERRAIN_BOUNDS.sMax,back],[TERRAIN_BOUNDS.sMin,back]];
+  // The Bian has turned away here. Extend only the dry western plain.
+  const expanded=side==="near" ? [[-102,TERRAIN_BOUNDS.dMin],...coast,[TERRAIN_BOUNDS.sMax,back],[-102,back]]
+    : [...coast,[TERRAIN_BOUNDS.sMax,back],[TERRAIN_BOUNDS.sMin,back]];
   expanded.forEach(([x,z],i)=>{
     const p=scrollPoint(x,z);
     if(i===0)shape.moveTo(p.x,-p.z);else shape.lineTo(p.x,-p.z);
@@ -1009,7 +1025,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     const closeParts:THREE.Object3D[]=[];
     base.traverse(n=>{if(n.name==='close-only-joinery')closeParts.push(n);});
     for(const part of closeParts){const matrix=part.matrixWorld.clone();part.removeFromParent();part.applyMatrix4(matrix);fine.add(part);}
-    batchStatic(base);root.add(base);
+    varyHouseWash(base,h.s,h.d);batchStatic(base,true);root.add(base);
     // Recessed lattice screens, brackets and stacked wares add real depth.
     const customFront=["cross-shop","cross-house","festoon-gate","canopy-stall"].includes(BUILDING_KINDS[index]);
     if(!customFront)for(let x=-h.width*.4;x<h.width*.45;x+=.55){
@@ -1023,15 +1039,14 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       const crate=box(fine,.19,.17,.17,-h.width*.32+j*.2,.085,h.depth*.5+.12,wood);
       beam(crate,[-.095,-.085,.086],[.095,.085,.086],.009,dark);
     }
-    batchStatic(fine);
+    varyHouseWash(fine,h.s,h.d);batchStatic(fine,true);
     const coarse=new THREE.Group();coarse.name="distant-architecture";root.add(coarse);
     const top=h.height+Math.min(.64,h.depth*.23);
     // Landmarks and joined/two-storey halls keep their shared base silhouette.
     // Plain halls get the same footprint, curved roof, eave overhang, ridge, tile
     // courses and ink outline as the refined hall, without barrel caps or wares.
     if(["ornate-gate","festoon-gate","canopy-stall","upper-storey","cross-shop","cross-house"].includes(kind))coarse.add(base.clone());
-    else{coarse.add(buildDistantReferenceHouse(h.width,h.depth,h.height,kind,!!h.hipped));batchStatic(coarse);}
-    varyHouseWash(root,h.s,h.d);
+    else{coarse.add(buildDistantReferenceHouse(h.width,h.depth,h.height,kind,!!h.hipped));varyHouseWash(coarse,h.s,h.d);batchStatic(coarse,true);}
     fine.visible=false;coarse.visible=false;
     detailedBuildings.push({root,base,fine,coarse,height:BUILDING_KINDS[index]==="upper-storey"?h.height+Math.min(.92,h.depth*.26)+.1:BUILDING_KINDS[index]==="ornate-gate"?h.height+1.5:BUILDING_KINDS[index]==="festoon-gate"?(base.getObjectByName("festooned-inn-gateway")?.userData.maximumHeight??h.height):BUILDING_KINDS[index]==="canopy-stall"?1.65:top,detail:1,shown:1});
   }
@@ -1066,6 +1081,8 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     if (shaded) marketParasol(shopRoot, i+(size<1?Math.floor(i/4):0), size < 1);
   });
   batchStatic(group);
+  // Preserve the district’s local culling bounds and shadow UVs.
+  group.add(gateDistrict(g=>batchStatic(g,g.name!=="moat-willows")));
   detailedBuildings.forEach(b=>group.add(b.root));
   vegetationLevels.forEach(g=>group.add(g));
   let plantDetail:DetailLevel=1,plantShown:DetailLevel=1;
@@ -1127,18 +1144,6 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   );
   batchStatic(mooringPosts);
   const boatLayouts = [...BOATS, ...MOORED_BOATS];
-  const rippleGeometry = new THREE.BufferGeometry();
-  const ripplePositions = new THREE.Float32BufferAttribute(
-    new Float32Array(RIPPLE_COUNT * 8 * 3),
-    3,
-  );
-  ripplePositions.setUsage(THREE.DynamicDrawUsage);
-  rippleGeometry.setAttribute("position", ripplePositions);
-  const ripples = new THREE.LineSegments(rippleGeometry, riverInk);
-  ripples.name = "river-ripples";
-  ripples.frustumCulled = false;
-  ripples.renderOrder = 1;
-  group.add(ripples);
   const wakes = createBoatWakes();
   group.add(wakes.mesh);
   const crowd = createCrowd(group, (i, level) => person(new THREE.Group(), i, true, level));
@@ -1160,6 +1165,14 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
   const people = Array.from({ length: WALKER_COUNT }, (_, i) =>
     addPerson(group, i, "walking-person"),
   );
+  const gateResidents=[
+    [-84.2,6,0],[-84.1,9.57,0],[-82,9.7,-.7],[-81.3,9.96,-2.2],[-79.9,5.58,1.3],
+    [-72.25,6.05,1.1],[-71.68,5.85,2.39],[-68.24,3.66,1.58],[-68.62,4.99,-1.37],
+    [-65.03,2.12,1.41],[-65.25,3.22,-1.27],[-66.8,9.7,-1.11],[-61.43,5.85,-2.6],
+    [-59.1,4.3,-1.95],[-60.34,3.81,-.27],[-59.6,10.08,-.6],[-58.77,9.97,-2.65],
+    [-54.52,4.05,1.53],[-54.74,5.23,-1.16],[-55.43,4.92,-.42],[-56.66,5.6,.56],
+    [-85.68,6.37,0],[-85.68,9.39,0]
+  ].map(([s,d,angle],i)=>({s,d,angle,rig:addPerson(group,i+5,"gate-resident")}));
   const crossroadsPeople=CROSSROADS_PEOPLE.map((_,i)=>addPerson(group,i,"crossroads-resident"));
   const residents = STATIC_PEOPLE.map((_, i) =>
     addPerson(group, i, "resident-person"),
@@ -1201,7 +1214,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     ...MARKET.map(h=>({...h,width:1.35*h.size,depth:1.02*h.size,angle:0,round:true})),
     ...FEATURE_TREES.map(h=>({...h,width:h.size*3.04,depth:h.size*2.34,angle:0,round:true,tree:true})),
   ]);
-  const contact=groundInk(group,[...people,...observers,...shoppers,...residents,...crossroadsPeople,...vendors,...carts,...riderHorses]);
+  const contact=groundInk(group,[...people,...gateResidents.map(a=>a.rig),...observers,...shoppers,...residents,...crossroadsPeople,...vendors,...carts,...riderHorses]);
   const oars=boats.map((boat,i)=>sweepOar(boat,BOATS[i].width,BOATS[i].length));
   const roofTeam=crew.filter(c=>c.boat===0&&c.station.role==="roof").sort((a,b)=>a.station.z-b.station.z);
   const tension=haulLine(boats[0],roofTeam.map(c=>c.rig));
@@ -1276,7 +1289,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       const roles=observers.reduce((counts,p)=>{
         const role=p.group.userData.activity as string;counts[role]=(counts[role]??0)+1;return counts;
       },{} as Record<string,number>);
-      return {boatCrews:[...boats,...moored].map((b,i)=>({style:b.userData.boatStyle,count:crew.filter(c=>c.boat===i).length,roof:crew.filter(c=>c.boat===i&&c.station.role==="roof").length})),landmarks:["two-storey-balcony-house","festooned-inn-gateway","western-crossroads","joined-roof-houses"],crowd:crowd.metadata(),seed,palette:getScenePalette(),artStyle:getSceneArtStyle(),vegetationLevel:plantShown,
+      return {boatCrews:[...boats,...moored].map((b,i)=>({style:b.userData.boatStyle,count:crew.filter(c=>c.boat===i).length,roof:crew.filter(c=>c.boat===i&&c.station.role==="roof").length})),landmarks:["western-city-gate","moat-crossing","two-storey-balcony-house","festooned-inn-gateway","western-crossroads","joined-roof-houses"],crowd:crowd.metadata(),seed,palette:getScenePalette(),artStyle:getSceneArtStyle(),vegetationLevel:plantShown,
         buildings:detailedBuildings.map(b=>b.shown),traffic:CART_KINDS,bridgeCounters,
         marketTypes:MARKET_TYPES,referenceTrees:FEATURE_TREES.map(t=>t.id),
         streetLife:{walkers:people.length,mainStreetWalkers:BRIDGE_WALKERS,approachPeople,
@@ -1334,6 +1347,11 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       people.forEach((p, i) =>
         animatePerson(p, i, time, walkPose(i, time, seed)),
       );
+      gateResidents.forEach(({rig,s,d,angle},i)=>{
+        const sway=Math.sin(.57*time+i*7.2);
+        animatePerson(rig,610+i,time,{s,d,angle:angle+.09*sway,y:GROUND_Y,moving:false,stride:0});
+        if([7,8,9,10,17,18].includes(i))browse(rig,i,time,seed,.65+.32*sway);
+      });
       residents.forEach((p, i) =>
         animatePerson(p, i + 100, time, residentPose(i, time, seed)),
       );
@@ -1524,20 +1542,6 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       tension(top,new THREE.Vector3(.28,.46,BOATS[0].length*.4));
       contact();
       crowd.update(camera, viewportHeight, preview);
-      for (let i = 0; i < RIPPLE_COUNT; i++) {
-        const ripple = riverRipple(i, time);
-        for (let segment = 0; segment < 4; segment++)
-          for (let end = 0; end < 2; end++) {
-            const t = (segment + end) / 4,
-              s = ripple.s + t * ripple.length;
-            const far = shoreDepth("far", s),
-              near = shoreDepth("near", s);
-            const d=far+(near-far)*ripple.fraction+Math.sin(t*Math.PI*2+i)*.025;
-            const p=scrollPoint(s,d);
-            ripplePositions.setXYZ(i * 8 + segment * 2 + end, p.x, waterHeight(s,d,time)+.008, p.z);
-          }
-      }
-      ripplePositions.needsUpdate = true;
     },
   };
 }
