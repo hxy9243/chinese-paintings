@@ -12,7 +12,7 @@ vec3 layeredPigment(vec3 color,vec3 n,float form,float broad,float medium,float 
    float tip=smoothstep(.55,.95,rel);
    return mix(color,natural_cleft,tip*tip*(.045+.14*pool));
   }
-  float light=smoothstep(-.45,.75,dot(n,normalize(vec3(-.72,.20,.66))));
+  float light=smoothstep(-.45,.75,dot(n,sunDirection));
   float rough=noise(p*vec3(.42,.17,.36));
   float paintedShade=.75+.12*smoothstep(.27,.40,light+(rough-.5)*.35)+.13*smoothstep(.62,.74,light+(pool-.5)*.28);
   color*=mix(mix(.58,1.06,light),paintedShade,clamp(washAmount,0.,1.));

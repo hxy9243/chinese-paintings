@@ -10,6 +10,12 @@ python3 scripts/serve.py
 
 The viewer is self-contained: Three.js and its license are vendored. It needs HTTP rather than opening the HTML directly as a file. Node is only needed to reproduce captures and automated checks.
 
+## Morning shadows · revision 16
+
+Ink, 3D materials and clay use one sun direction from `src/sunlight.js`. Two world-space depth maps cover the landscape and bridge. Both are cached at load time. The close map keeps the figures, balustrades and steps legible. Ambient contact darkening remains under trunks, foundations and pilings. Shadows use the resting foliage geometry, so fine wind motion leaves the canopy shadows steady. Moving geese do not cast a fixed shadow.
+
+Run `node scripts/sunlight-check.mjs` to check the shadow direction, caster selection, resolution and coverage.
+
 ## The extended handscroll · revision 15
 
 The opening view keeps the bridge composition. Select **Full scroll · 2×** for the entire 3558 × 801 composition, or **Western village** and **Eastern falls** to inspect each end at the original scale. Direct links use `?view=spread`, `?view=westScroll` and `?view=eastScroll`.

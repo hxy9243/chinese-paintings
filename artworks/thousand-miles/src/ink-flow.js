@@ -15,7 +15,7 @@ vec3 layeredFoliage(vec3 color,vec3 n){
  float wash=noise(restPoint*vec3(.73,.42,.66));
  vec3 jade=vec3(.055,.105,.071),olive=vec3(.112,.135,.070),young=vec3(.175,.225,.125);
  vec3 body=mix(jade,olive,smoothstep(.26,.78,family*.72+grove*.28));
- float lit=smoothstep(-.5,.8,dot(n,normalize(vec3(-.6,.7,.5))));
+ float lit=smoothstep(-.5,.8,dot(n,sunDirection));
  body=mix(body,young,smoothstep(.53,1.05,level)*(.22+.35*lit));
  body=mix(vec3(.023,.060,.035),body,.58+.42*smoothstep(.28,.9,level));
  body*=.88+.22*wash;

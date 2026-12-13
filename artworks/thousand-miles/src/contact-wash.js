@@ -20,8 +20,7 @@ export function contactMap(model){
   }
  }
  for(const {x,z,height:h} of model.forest.records){
-  dab(x,z,.33+h*.17,.27+h*.13,.68);
-  dab(x+h*.18,z-h*.09,h*.84,h*.52,.36);
+  dab(x,z,.22+h*.115,.20+h*.10,.61);
  }
  for(const [x,z] of allSites)dab(x,z,6.2,4.8,.88);
  for(const {x,z,radius:r=1} of model.rocks.records)dab(x,z,r*1.8,r*1.28,.65);
@@ -29,8 +28,6 @@ export function contactMap(model){
   dab(x,z,3,4.1,.25);
  }
  for(const [x,z] of model.bridge.group.userData.pileCenters)dab(x,z,.53,1.35,.76);
- const hall=model.bridge.hall.position;
- dab(hall.x,hall.z,10,6,.42);
  const map=new THREE.DataTexture(pixels,size,size,THREE.RedFormat);
  map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;
  map.generateMipmaps=true;map.needsUpdate=true;

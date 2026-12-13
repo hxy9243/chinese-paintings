@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {sunlight} from './sunlight.js';
 import {terrainHeight} from './terrain.js';
-import {buildLandscape,addAtmosphere} from './scene.js';
-import {createInkLab} from './ink.js?v=15';
+import {buildLandscape,addAtmosphere} from './scene.js?v=16';
+import {createInkLab} from './ink.js?v=16';
 import {filmPose,duration as filmDuration} from './geese-film.js';
 import {filmSeed} from './geese.js';
 import {createRenderQuality} from './render-quality.js';
 const capture=new URLSearchParams(location.search).has('capture');
 const liveSeed=capture?filmSeed:Math.floor(Math.random()*4294967295);
 const scene=new THREE.Scene(),model=buildLandscape({flockSeed:liveSeed});scene.add(model.root);addAtmosphere(scene);
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.domElement.tabIndex=0;document.body.prepend(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.domElement.tabIndex=0;document.body.prepend(renderer.domElement);
 const renderQuality=createRenderQuality(renderer,{capture,pixelRatio:devicePixelRatio,onRefine:()=>render()});
 const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.12,1500),controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;controls.minDistance=.75;controls.maxDistance=600;controls.maxPolarAngle=Math.PI*.89;
 const H=model.bridge.hall.position;
@@ -53,15 +54,18 @@ function applyClay(value){
  clay=value;
  if(!clayPresentation){
   const lights=[];scene.traverse(o=>{if(o.isLight)lights.push([o,o.visible]);});
-  const group=new THREE.Group(),hemi=new THREE.HemisphereLight('#ffffff','#77777d',.9),key=new THREE.DirectionalLight('#ffffff',1.8);key.position.set(-55,95,80);group.add(hemi,key);group.visible=false;scene.add(group);
+  const group=new THREE.Group(),hemi=new THREE.HemisphereLight('#ffffff','#77777d',.9),key=new THREE.DirectionalLight('#ffffff',1.8);key.position.copy(sunlight).multiplyScalar(150);group.add(hemi,key);group.visible=false;scene.add(group);
   clayPresentation={lights,group,fog:scene.fog,background:scene.background,sky:scene.getObjectByName('Distant atmospheric sky')};
  }
- clayMat??=new THREE.MeshStandardMaterial({color:'#969696',roughness:1,side:THREE.DoubleSide});
+ if(!clayMat){
+ clayMat=new THREE.MeshStandardMaterial({color:'#969696',roughness:1,side:THREE.DoubleSide});
  clayMat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','');};
+ valley.shadeMaterial(clayMat);
+ }
  model.root.traverse(o=>{if(o.isMesh)o.material=clay?clayMat:model.saved.get(o);});
  for(const [light,visible]of clayPresentation.lights)light.visible=clay?false:visible;
  clayPresentation.group.visible=clay;clayPresentation.sky.visible=!clay;scene.fog=clay?null:clayPresentation.fog;scene.background=clay?new THREE.Color('#bdbdbd'):clayPresentation.background;
- document.querySelector('#clay').setAttribute('aria-pressed',String(clay));renderer.shadowMap.needsUpdate=true;render();
+ document.querySelector('#clay').setAttribute('aria-pressed',String(clay));render();
 }
 async function exportModel(part='all'){
  const components={all:model.root,bridge:model.bridge.group,architecture:model.villages,mountains:model.mountains,water:model.water,trees:model.forest.group},source=components[part],original=[];source.traverse(o=>{if(o.isMesh)original.push(o);});const copy=source.clone(true);let n=0;

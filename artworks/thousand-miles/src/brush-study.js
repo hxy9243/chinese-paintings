@@ -14,7 +14,7 @@ float mountainFoldBrush(float original,vec3 n){
 }
 vec3 mountainMineralStudy(vec3 color,vec3 n,float broad){
  if(mineralStudyAmount<.001||category>.5||rangeLevel>.5||detailKind>.5||rockField.w<.5)return color;
- float rel=mineralField.x,light=smoothstep(-.35,.80,dot(n,normalize(vec3(-.72,.20,.66))));
+ float rel=mineralField.x,light=smoothstep(-.35,.80,dot(n,sunDirection));
  float green=smoothstep(.13,.37,rel)*(1.-smoothstep(.64,.88,rel));
  float blue=smoothstep(.64,.92,rel),earth=1.-smoothstep(.15,.40,rel);
  vec3 malachite=mix(vec3(.065,.16,.065),vec3(.21,.38,.20),light);
