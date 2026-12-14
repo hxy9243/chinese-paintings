@@ -2,16 +2,20 @@
 
 An interactive 3D ink study from Rainbow Bridge to the city gate in Zhang Zeduan’s **Along the River During the Qingming Festival**.
 
-**Fly-by** starts the selected camera route. The button beside it lists four journeys. Select a route to play immediately. Pause, seek, or use the camera button to save a frame. Drag, scroll, or press Escape to return to manual exploration.
+**Flights & views** lists six guided routes, two shorter cuts of Rainbow Bridge and still viewpoints. Select a flight to play immediately. Pause, seek, or use the camera button to save a frame. Drag, scroll, or press Escape to return to manual exploration.
 
 | Route | Duration | Link |
 | --- | --- | --- |
 | Gate to Rainbow Bridge | 56 s | `?tour=passage` (default) |
+| Bridge to city gate | 50 s | `?tour=axis` |
+| River & street life | 58 s | `?tour=river` |
 | Through the market | 25 s | `?tour=market` |
 | Follow a boat | 27 s | `?tour=boat` |
 | Rainbow Bridge | 39 s | `?tour=classic` |
 
-A direct link frames the opening shot and waits for Play. Both river shots use the moving vessel’s position at the current playback time, including after a seek.
+A direct link frames the opening shot and places that route first in Flights & views. The continuous bridge crossing follows the road around its bends to the gate. River & street life opens directly behind a boat, visits the bridge and market, then holds a five-second panorama. All tracking shots use the moving vessel’s position at the current playback time, including after a seek.
+
+**Color** opens seven swatches. Choose a material and ink preset or view your current selection in monochrome. Customize offers independent controls for the brushwork and pigments. The viewer remembers your choice and uses it for screenshots.
 
 **Sound** plays a 72-second loop of original synthesized guzheng, river, footsteps and diffuse market ambience. There are no spoken lines in the loop. Starting a tour enables sound unless you muted it. The camera can run silently, and the soundtrack continues during manual exploration.
 
@@ -39,7 +43,7 @@ Open the local address printed by Vite. The [public gallery](https://qingming-ra
 - Drag to turn and tilt; use the three sliders for ±30° rotation on each axis.
 - Right-drag to pan; pinch or scroll to zoom. Reset restores the authored view.
 - The painting fills the window. Open the side panel to change the palette or camera. New viewers start in Baimiao. Screenshot saves the scene as a PNG without the controls.
-- In Explore the scroll, choose a landmark and open Reference crop to compare the model with the scroll. Direct links include `?view=moat`, `?view=gate`, `?view=portal` and `?view=whole`. The city gate marks the left end of the model. Its depth and the hidden side of the tower are inferred.
+- Choose a landmark in Flights & views. Direct links include `?view=moat`, `?view=gate`, `?view=portal` and `?view=whole`. The city gate marks the left end of the model. Its depth and the hidden side of the tower are inferred.
 - Horse carts travel one way along the open main street and over the bridge. Boats pass in opposite lanes and enter from both sides.
 - People enter from the street edges, walk across the streets and bridge, yield to traffic, and continue to the next exit. Waterfront paths have their own walkers; standing figures, boat crews, and drivers also have gentle idle motion.
 - Layered pigment glazes, moving wind ripples, curling boat wakes, varied cloth colors, and spring greens enrich the painted finish. Ordinary buildings use muted unglazed gray tiles in both palettes.

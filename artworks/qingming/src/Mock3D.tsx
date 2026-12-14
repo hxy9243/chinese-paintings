@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
-  Camera, SlidersHorizontal, Minus,
+  Minus,
   Plus,
   RotateCcw,
   Move,
   Rotate3D,
   Pause,
   Play,
-  ChevronDown, Volume2, VolumeX, X, Clapperboard, Ship, Store, Landmark, Route,
+  X,
 } from "lucide-react";
 import {
   createBridgeStudy,
@@ -19,6 +19,8 @@ import {
   VIEW_ANGLE,
 } from "./bridgeStudy";
 import "./mock3d.css";
+import "../../../apps/gallery/controls.css";
+import {mountControls,captureColors} from "../../../apps/gallery/controls.js";
 import {flybyPose, tours, tourStart, type TourId} from "./flyby";
 import { RenderDemand } from "./renderDemand";
 import { createInkFinish } from "./inkFinish";
@@ -39,9 +41,17 @@ type StudyApi = {
   reset: () => void;
   painting: (enabled: boolean) => void;
   softness: (amount: number) => void;
-  palette: (value:ScenePalette) => void;
-  style: (value:ArtStyleId) => void;
+  colors: (style:ArtStyleId,palette:ScenePalette) => void;
 };
+// Each swatch drives the material pigments and the paper/ink shader together.
+const looks = [
+  ["baimiao-mineral","silk","Baimiao on silk","白描青绿",["#eae1c4","#9aaf9d","#b58453","#51473a"]],
+  ["baimiao-mineral","indigo-amber","River & ochre","碧水赭彩",["#efdbb1","#51837b","#b54b36","#334f61"]],
+  ["anamorphic-scroll","silk","Aged scroll","古绢设色",["#dbc294","#b69561","#855537","#48372d"]],
+  ["river-mist-cinema","silk","Morning mist","汴河晨雾",["#e1e6dc","#a4b9b0","#739196","#384b55"]],
+  ["jiehua-ink","silk","Jiehua ink","界画五色",["#eee5cb","#c4ad87","#8a725c","#332e26"]],
+  ["xieyi-poetic","silk","Xieyi wash","写意泼墨",["#efe8d6","#bbb7a9","#797c73","#353631"]],
+] as const;
 export default function Mock3D() {
   const host = useRef<HTMLDivElement>(null),
     api = useRef<StudyApi | null>(null);
@@ -52,7 +62,7 @@ export default function Mock3D() {
   );
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  const [panel,setPanel]=useState(false);
+  const toolbar=useRef<ReturnType<typeof mountControls>|null>(null);
   const [saving,setSaving]=useState(false);
   const [saveError,setSaveError]=useState(false);
   const [originalOpen, setOriginalOpen] = useState(false);
@@ -65,15 +75,24 @@ export default function Mock3D() {
     [palette,setPalette]=useState<ScenePalette>(()=>{try{return localStorage.getItem('qingming.palette')==='indigo-amber'?'indigo-amber':'silk';}catch{return 'silk';}}),
     [artStyle,setArtStyle]=useState<ArtStyleId>(()=>{try{const v=localStorage.getItem('qingming.artStyle') as ArtStyleId|null;return v&&v in ART_STYLES?v:'baimiao-mineral';}catch{return 'baimiao-mineral';}}),
     [softness, setSoftness] = useState(70),
-    [scrollControlsOpen, setScrollControlsOpen] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState(false);
-  const [route,setRoute]=useState<TourId>(() => {
-    const id = new URLSearchParams(location.search).get("tour");
+  const [mono,setMono]=useState(()=>{try{return localStorage.getItem("qingming.mono")==="true";}catch{return false;}});
+  function selectColors(style:ArtStyleId,pigment:ScenePalette,gray=false){
+    setPalette(pigment);setArtStyle(style);setMono(gray);
+    api.current?.colors(style,pigment);
+    try{
+      localStorage.setItem("qingming.artStyle",style);
+      localStorage.setItem("qingming.palette",pigment);
+      localStorage.setItem("qingming.mono",String(gray));
+    }catch{}
+  }
+  const [openingRoute]=useState<TourId>(() => {
+    const id=new URLSearchParams(location.search).get("tour");
     return id && Object.hasOwn(tours,id) ? id as TourId : "passage";
   });
-  const activeRoute=useRef(route);
-  const tourPicker=useRef<HTMLDivElement>(null);
+  const activeRoute=useRef({id:openingRoute,offset:0});
+  const [duration,setDuration]=useState<number>(tours[openingRoute].duration);
   const [tour,setTour]=useState<"off"|"playing"|"paused">("off");
   const [sound,setSound]=useState(false);
   const [soundError,setSoundError]=useState(false);
@@ -81,7 +100,7 @@ export default function Mock3D() {
   const mutedByUser=useRef(false);
   const progress=useRef<HTMLInputElement>(null);
   const clock=useRef<HTMLOutputElement>(null);
-  const flyButton=useRef<HTMLButtonElement>(null);
+
   const pauseButton=useRef<HTMLButtonElement>(null);
   const syncSound=(enabled:boolean)=>{
     const player=audio.current!;
@@ -95,12 +114,9 @@ export default function Mock3D() {
     mutedByUser.current=sound;
     syncSound(!sound);
   }
-  function startTour(id:TourId){
-    tourPicker.current?.hidePopover?.();
-    setPanel(false);
-    setScrollControlsOpen(false);
-    activeRoute.current=id;
-    setRoute(id);
+  function startTour(id:TourId,offset=0){
+    activeRoute.current={id,offset};
+    setDuration(tours[id].duration-offset);
     if(!sound&&!mutedByUser.current)syncSound(true);
     api.current?.tour(0,true);
   }
@@ -139,8 +155,16 @@ export default function Mock3D() {
     const study = createBridgeStudy(9243);
     scene.add(study.group);
     study.setPainting(true);
-    study.setArtStyle(artStyle);
-    study.setPalette(palette);finish.setPaper(PALETTES[palette].paper);
+    // Keep the default silk rendering and give the other styles their own
+    // ink and paper. The explicit ochre palette takes precedence.
+    function applyColors(style:ArtStyleId,pigment:ScenePalette){
+      study.setPalette(pigment);
+      const spec=study.setArtStyle(style);
+      if(style==="baimiao-mineral"||pigment==="indigo-amber"){
+        study.setPalette(pigment);finish.setPaper(PALETTES[pigment].paper);
+      }else finish.setPaper(spec.paper);
+    }
+    applyColors(artStyle,palette);
     const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 250);
     const demand=new RenderDemand();
     let frame=0,timer:ReturnType<typeof setTimeout>|null=null,last=performance.now(),pending=false,previewResolution=false,draws=0;
@@ -160,20 +184,22 @@ export default function Mock3D() {
     demand.invalidate(performance.now(),true);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableRotate = true;
-    controls.minAzimuthAngle =
-      VIEW_ANGLE - THREE.MathUtils.degToRad(CAMERA_LIMITS.yaw);
-    controls.maxAzimuthAngle =
-      VIEW_ANGLE + THREE.MathUtils.degToRad(CAMERA_LIMITS.yaw);
+    // The reverse crossing starts on the far bank, beyond the normal
+    // orbit limits. Let a linked or interrupted flight keep its exact
+    // framing, then narrow the limits again as the viewer turns back.
+    function includeHeading(yaw:number){
+      controls.minAzimuthAngle=VIEW_ANGLE+THREE.MathUtils.degToRad(Math.min(-CAMERA_LIMITS.yaw,yaw));
+      controls.maxAzimuthAngle=VIEW_ANGLE+THREE.MathUtils.degToRad(Math.max(CAMERA_LIMITS.yaw,yaw));
+    }
+    includeHeading(0);
     controls.minPolarAngle = ELEVATION - THREE.MathUtils.degToRad(CAMERA_LIMITS.pitchMax);
     controls.maxPolarAngle = ELEVATION - THREE.MathUtils.degToRad(CAMERA_LIMITS.pitchMin);
     controls.rotateSpeed = 0.45;
     controls.addEventListener("change", () => {
       invalidate(true);
-      setAngle(
-        Math.round(
-          THREE.MathUtils.radToDeg(controls.getAzimuthalAngle() - VIEW_ANGLE),
-        ),
-      );
+      const yaw=THREE.MathUtils.radToDeg(controls.getAzimuthalAngle()-VIEW_ANGLE);
+      includeHeading(yaw);
+      setAngle(Math.round(yaw));
       setPitch(
         Math.round(
           THREE.MathUtils.radToDeg(ELEVATION - controls.getPolarAngle()),
@@ -201,7 +227,7 @@ export default function Mock3D() {
       const azimuth =
         VIEW_ANGLE +
         THREE.MathUtils.degToRad(
-          THREE.MathUtils.clamp(degrees, -CAMERA_LIMITS.yaw, CAMERA_LIMITS.yaw),
+          THREE.MathUtils.clamp(degrees, THREE.MathUtils.radToDeg(controls.minAzimuthAngle-VIEW_ANGLE), THREE.MathUtils.radToDeg(controls.maxAzimuthAngle-VIEW_ANGLE)),
         );
       const offset = new THREE.Vector3().setFromSphericalCoords(
         110,
@@ -248,7 +274,7 @@ export default function Mock3D() {
       if(time===null){
         controls.enabled=true;
         controls.update();
-        requestAnimationFrame(()=>flyButton.current?.focus({preventScroll:true}));
+        if(document.activeElement?.closest(".gallery-transport"))toolbar.current?.fly.focus({preventScroll:true});
       }else{
         controls.enabled=false;
         rollAngle=0;setRoll(0);
@@ -259,13 +285,15 @@ export default function Mock3D() {
     function escape(e:KeyboardEvent){
       if(e.key!=="Escape"||originalDialog.current?.open)return;
       if(tourTime!==null)interrupt();
-      else {setPanel(false);setScrollControlsOpen(false);}
+      else toolbar.current?.close();
     }
     document.addEventListener("keydown",escape);
     renderer.domElement.addEventListener("pointerdown",interrupt,true);
     renderer.domElement.addEventListener("wheel",interrupt,true);
     function applyShot(seconds:number){
-      const p=flybyPose(seconds,el.clientWidth/Math.max(1,el.clientHeight),activeRoute.current);
+      const {id,offset}=activeRoute.current;
+      const p=flybyPose(seconds+offset,el.clientWidth/Math.max(1,el.clientHeight),id);
+      includeHeading(p.yaw);
       controls.target.copy(scrollPoint(p.s,p.depth));
       controls.target.y=p.height;
       camera.zoom=(camera.right-camera.left)/p.width;
@@ -273,7 +301,7 @@ export default function Mock3D() {
       camera.position.setFromSphericalCoords(110,THREE.MathUtils.degToRad(90-p.elevation),REFERENCE_AZIMUTH+THREE.MathUtils.degToRad(p.yaw)).add(controls.target);
       camera.lookAt(controls.target);
       if(progress.current)progress.current.value=String(seconds);
-      if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:'+tours[activeRoute.current].duration;
+      if(clock.current)clock.current.value='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:'+(tours[id].duration-offset);
     }
     api.current = {
       snapshot(){
@@ -286,7 +314,7 @@ export default function Mock3D() {
           previewResolution=false;
           study.update(animationTime,camera,el.clientHeight,false);
           finish.render(scene,camera,paintingEnabled?inkSoftness:0);
-          renderer.domElement.toBlob(blob=>{
+          captureColors(renderer.domElement).toBlob(blob=>{
             setSaving(false);
             if(!blob){setSaveError(true);return;}
             const url=URL.createObjectURL(blob);
@@ -308,6 +336,7 @@ export default function Mock3D() {
         );
       },
       travel(stop) {
+        interrupt();
         controls.target.copy(scrollPoint(stop?.s??-30,stop?.depth??-1));
         controls.target.y=stop?.height??1.1;
         camera.zoom=stop ? stop.zoom??1.8 : Math.min((camera.right-camera.left)/146,(camera.top-camera.bottom)/43);
@@ -323,8 +352,7 @@ export default function Mock3D() {
         paintingEnabled = enabled;
         study.setPainting(enabled);
       },
-      palette(value){invalidate();study.setPalette(value);finish.setPaper(PALETTES[value].paper);},
-      style(value){invalidate();const spec=study.setArtStyle(value);finish.setPaper(spec.paper);},
+      colors(style,pigment){applyColors(style,pigment);invalidate();},
       softness(amount) {
         invalidate();
         inkSoftness = Math.max(0, Math.min(1, amount));
@@ -348,7 +376,7 @@ export default function Mock3D() {
     const requestedView=new URLSearchParams(location.search).get("view");
     const initialStop=SCROLL_STOPS.find(stop=>stop.id===requestedView);
     if(initialStop||requestedView==="whole")api.current.travel(initialStop);
-    else if(new URLSearchParams(location.search).get("tour")===activeRoute.current){
+    else if(new URLSearchParams(location.search).get("tour")===openingRoute){
       applyShot(0);
       animationTime=tourStart;
     }
@@ -369,18 +397,19 @@ export default function Mock3D() {
       frame=0;
       if(capture||document.hidden)return;
       const delta=(now-last)/1000;last=now;
-      const {duration:tourDuration,hold}=tours[activeRoute.current];
+      const {id,offset}=activeRoute.current;
+      const tourDuration=tours[id].duration-offset;
       if(tourTime!==null){
         if(running)tourTime=Math.min(tourDuration,tourTime+Math.min(.5,Math.max(0,delta)));
         applyShot(tourTime);
-        animationTime=tourStart+tourTime;
+        animationTime=tourStart+offset+tourTime;
       }else{
         animationTime=advanceSceneTime(animationTime,delta,pausedRef.current);
         controls.update();
       }
       const animated=tourTime!==null?running:!pausedRef.current;
       const plan=demand.takeFrame(now,animated,pending);
-      if(tourTime!==null && running && tourTime<tourDuration-hold)plan.preview=true;
+      if(tourTime!==null && running && tourTime<tourDuration-tours[id].hold)plan.preview=true;
       if(plan.draw){
         if(previewResolution!==plan.preview){
           previewResolution=plan.preview;
@@ -460,14 +489,43 @@ export default function Mock3D() {
     };
   }, []);
   useEffect(()=>{api.current?.invalidate();},[paused]);
-  const screenshot=<button className="snapshot" title={t("Save screenshot","保存截图")} aria-label={t("Save screenshot","保存截图")} disabled={!ready||saving} onClick={()=>api.current?.snapshot()}>
-    <Camera size={17}/><span>{t("Screenshot","截图")}</span>
-  </button>;
-  const soundButton=<button type="button" onClick={toggleSound} aria-pressed={sound}
-      aria-label={t("Music and street ambience","古筝与街市声")} title={t("Music and street ambience","古筝与街市声")}>
-    {sound?<Volume2 size={17}/>:<VolumeX size={17}/>}
-    <span>{sound?t("Sound on","声音开"):t("Sound off","声音关")}</span>
-  </button>;
+  const actions=useRef({toggleSound,startTour,monochrome:()=>selectColors(artStyle,palette,true)});
+  actions.current={toggleSound,startTour,monochrome:()=>selectColors(artStyle,palette,true)};
+  useEffect(()=>{
+    const ids=Object.keys(tours) as TourId[];
+    const routes=[openingRoute,...ids.filter(id=>id!==openingRoute)];
+    const visit=(stop?:ScrollStop)=>{
+      if(pauseButton.current)api.current?.tour(null,false);
+      api.current?.travel(stop);
+    };
+    const tools=mountControls({
+      title:"清明上河图",lang,settings:document.getElementById("settings")!,
+      onCustomize:()=>{if(pauseButton.current)api.current?.tour(null,false);},
+      onSound:()=>actions.current.toggleSound(),onSave:()=>api.current?.snapshot(),
+      colors:[
+        ...looks.map(([style,pigment,en,zh,tones])=>({
+          id:style+"-"+pigment,label:t(en,zh),tones,select:()=>selectColors(style,pigment)
+        })),
+        {id:"mono",label:t("Monochrome","黑白"),tones:["#eee","#bbb","#777","#333"],select:()=>actions.current.monochrome()},
+      ],
+      groups:[
+        {title:t("Guided flights","飞览路线"),tours:true,items:[
+          ...routes.map((id):[string,()=>void,string]=>[
+            tours[id][lang],()=>actions.current.startTour(id),tours[id].duration+"s"
+          ]),
+          [t("From Rainbow Bridge","从虹桥出发"),()=>actions.current.startTour("classic",5),"34s"],
+          [t("Panoramic pullback","长卷远眺"),()=>actions.current.startTour("classic",18),"21s"],
+        ]},
+        {title:t("Views","视角"),items:[
+          [t("Whole passage","全景"),()=>visit()],
+          ...SCROLL_STOPS.map((stop):[string,()=>void]=>[t(stop.en,stop.zh),()=>visit(stop)])
+        ]}
+      ]
+    });
+    toolbar.current=tools;
+    return ()=>{tools.destroy();toolbar.current=null;};
+  },[lang]);
+  useEffect(()=>{toolbar.current?.sync({ready,sound,saving,colorId:mono?"mono":artStyle+"-"+palette});},[lang,ready,sound,saving,artStyle,palette,mono]);
   return (
     <div
       className="study-shell" data-touring={touring}
@@ -479,87 +537,7 @@ export default function Mock3D() {
       <audio ref={audio} src={import.meta.env.BASE_URL+"audio/bian.mp3"} preload="none" loop onPlaying={()=>setSound(true)} onPause={()=>setSound(false)} />
       {saveError&&<div className="sound-error" role="alert">{t("Could not save image. Try again.","无法保存，请重试。")}</div>}
       {soundError&&<div className="sound-error" role="status">{t("Sound unavailable. Tap sound to retry.","声音暂不可用，请再试。")}</div>}
-      <header className="study-header">
-        <div className="study-wordmark">
-          <a href="/" aria-label="画中行 · Gallery">清明小景</a> <span> / {t("LIVING INK", "立体水墨")}</span>
-        </div>
-        <div className="study-actions">
-          <div className="fly-options">
-            <button ref={flyButton} className="fly-start" disabled={!ready}
-              title={tours[route][lang]} onClick={()=>startTour(route)}>
-              <Clapperboard size={16}/>{t("Fly-by","飞览")}<span>{tours[route].duration}s</span>
-            </button>
-            <button className="fly-choose" popoverTarget="tour-picker" disabled={!ready}
-              onClick={()=>{setPanel(false);setScrollControlsOpen(false);}}
-              aria-label={t("Choose fly-by","选择飞览路线")} title={t("Choose fly-by","选择飞览路线")}>
-              <ChevronDown size={16}/>
-            </button>
-            <div id="tour-picker" ref={tourPicker} popover="auto" role="group"
-              aria-label={t("Fly-by routes","飞览路线")}>
-              {(Object.keys(tours) as TourId[]).map(id=>{
-                const Icon={passage:Route,market:Store,boat:Ship,classic:Landmark}[id];
-                return <button key={id} aria-current={route===id} onClick={()=>startTour(id)}>
-                  <Icon size={16}/>{tours[id][lang]}<small>{tours[id].duration}s</small>
-                </button>;
-              })}
-            </div>
-          </div>
-          {soundButton}
-          {screenshot}
-          <button className="panel-launch" aria-controls="settings" aria-expanded={panel} aria-label={t("Controls","设置")} onClick={()=>{setPanel(!panel);setScrollControlsOpen(false);}}>
-            {panel?<X size={17}/>:<SlidersHorizontal size={17}/>}<span>{t("Controls","设置")}</span>
-          </button>
-        </div>
-        <button
-          onClick={() => setLang(lang === "en" ? "zh" : "en")}
-          aria-label="Switch language / 切换语言"
-        >
-          {lang === "en" ? "中" : "EN"}
-        </button>
-      </header>
       <main className="study-main">
-        <section className="scroll-explorer">
-          <button
-            className="scroll-explorer-toggle"
-            aria-expanded={scrollControlsOpen}
-            aria-controls="scroll-district-controls"
-            onClick={() => {setPanel(false);setScrollControlsOpen((open) => !open);}}
-          >
-            <span>{t("Explore the scroll", "游览长卷")}</span>
-            <ChevronDown size={15} aria-hidden="true" />
-          </button>
-          <nav
-            id="scroll-district-controls"
-            className="scroll-districts"
-            aria-label={t("Explore the long scroll", "游览长卷")}
-            hidden={!scrollControlsOpen}
-          >
-            {SCROLL_STOPS.map((stop) => (
-              <button
-                key={stop.id}
-                disabled={!ready}
-                onClick={() => {setScrollControlsOpen(false);api.current?.travel(stop);}}
-              >
-                {lang === "en" ? stop.en : stop.zh}
-              </button>
-            ))}
-            <button
-              disabled={!ready}
-              onClick={() => {setScrollControlsOpen(false);api.current?.travel();}}
-            >
-              {t("Whole passage", "全景")}
-            </button>
-
-            <button
-              onClick={() => {
-                setOriginalOpen(true);
-                originalDialog.current?.showModal();
-              }}
-            >
-              {t("Reference crop", "对照原作")}
-            </button>
-          </nav>
-        </section>
         <div
           className="study-stage"
           data-ready={ready}
@@ -568,15 +546,14 @@ export default function Mock3D() {
           data-roll={roll}
         >
           <div ref={host} className="study-canvas" />
-          {touring&&<div className="fly-transport" role="group" aria-label={t("Guided fly-by","飞览控制")}>
+          {touring&&<div className="gallery-transport" role="group" aria-label={t("Guided fly-by","飞览控制")}>
             <button ref={pauseButton} aria-label={tour==="playing"?t("Pause fly-by","暂停飞览"):t("Resume fly-by","继续飞览")}
               onClick={()=>api.current?.tour(Number(progress.current?.value??0),tour!=="playing")}>
               {tour==="playing"?<Pause size={17}/>:<Play size={17}/>}
             </button>
-            <input type="range" min="0" max={tours[route].duration} step=".01" ref={progress} defaultValue={0}
+            <input type="range" min="0" max={duration} step=".01" ref={progress} defaultValue={0}
               aria-label={t("Fly-by position","飞览进度")} onInput={e=>api.current?.tour(e.currentTarget.valueAsNumber,tour==="playing")}/>
-            <output ref={clock} aria-live="off">0:00 / 0:{tours[route].duration}</output>
-            {soundButton}{screenshot}
+            <output ref={clock} aria-live="off">0:00 / 0:{duration}</output>
             <button aria-label={t("Exit fly-by","退出飞览")} onClick={()=>api.current?.tour(null,false)}><X size={18}/></button>
           </div>}
           {painted && <div className="study-paper" aria-hidden="true" />}
@@ -601,7 +578,16 @@ export default function Mock3D() {
               <a href={import.meta.env.BASE_URL}>{t("Try again", "重试")}</a>
             </div>
           )}
-          <div className="study-zoom">
+          <div className="study-gesture">
+            <Move size={13} />
+            {t(
+              "Drag to turn & tilt · Z slider to roll · Wheel to zoom",
+              "拖动旋转与俯仰 · Z 轴倾转 · 滚轮缩放",
+            )}
+          </div>
+        </div>
+        <aside id="settings" hidden aria-label={t("Customize","自定义")}>
+                  <div className="gallery-zoom">
             <button
               className="study-play"
               disabled={!ready}
@@ -638,15 +624,15 @@ export default function Mock3D() {
               <RotateCcw size={16} />
             </button>
           </div>
-          <div className="study-gesture">
-            <Move size={13} />
-            {t(
-              "Drag to turn & tilt · Z slider to roll · Wheel to zoom",
-              "拖动旋转与俯仰 · Z 轴倾转 · 滚轮缩放",
-            )}
-          </div>
+
+        <div className="gallery-extras">
+          <button onClick={()=>{setOriginalOpen(true);originalDialog.current?.showModal()}}>
+            {t("Reference crop","对照原作")}
+          </button>
+          <button onClick={()=>setLang(lang==="en"?"zh":"en")} aria-label="Switch language / 切换语言">
+            {lang==="en"?"中文":"English"}
+          </button>
         </div>
-        <aside id="settings" hidden={!panel} aria-label={t("Controls","设置")}>
         <section
           className="study-controls"
           aria-label={t("Camera views", "相机视角")}
@@ -685,7 +671,7 @@ export default function Mock3D() {
           aria-label={t("Three-axis rotation", "三轴旋转")}
         >
           {[
-            { key: "yaw", label: t("Turn · Y", "转向 · Y"), value: angle, min: -CAMERA_LIMITS.yaw, max: CAMERA_LIMITS.yaw },
+            { key: "yaw", label: t("Turn · Y", "转向 · Y"), value: angle, min: Math.min(angle,-CAMERA_LIMITS.yaw), max: Math.max(angle,CAMERA_LIMITS.yaw) },
             { key: "pitch", label: t("Tilt · X", "俯仰 · X"), value: pitch, min: CAMERA_LIMITS.pitchMin, max: CAMERA_LIMITS.pitchMax },
             { key: "roll", label: t("Roll · Z", "倾转 · Z"), value: roll, min: -CAMERA_LIMITS.roll, max: CAMERA_LIMITS.roll },
           ].map(({ key, label, value, min, max }) => (
@@ -728,7 +714,7 @@ export default function Mock3D() {
           <label className="palette-control">
             <span>{t('Art style','画风')}</span>
             <select aria-label={t('Art style','画风')} value={artStyle} disabled={!ready}
-              onChange={e=>{const value=e.target.value as ArtStyleId;setArtStyle(value);api.current?.style(value);try{localStorage.setItem('qingming.artStyle',value);}catch{}}}>
+              onChange={e=>{selectColors(e.target.value as ArtStyleId,palette)}}>
               {ART_STYLE_LIST.map(s=>(
                 <option key={s.id} value={s.id}>{t(`${s.zh} · ${s.en}`, `${s.zh} · ${s.subtitleZh}`)}</option>
               ))}
@@ -737,7 +723,7 @@ export default function Mock3D() {
           <label className="palette-control">
             <span>{t('Color palette','设色')}</span>
             <select aria-label={t('Color palette','设色')} value={palette} disabled={!ready}
-              onChange={e=>{const value=e.target.value as ScenePalette;setPalette(value);api.current?.palette(value);try{localStorage.setItem('qingming.palette',value);}catch{}}}>
+              onChange={e=>{selectColors(artStyle,e.target.value as ScenePalette)}}>
               <option value="silk">{t('Original silk','原作绢色')}</option>
               <option value="indigo-amber">{t('River & ochre','碧水赭彩')}</option>
             </select>

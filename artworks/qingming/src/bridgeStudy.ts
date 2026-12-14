@@ -1058,10 +1058,6 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     }
     riversideNature(plants);batchStatic(plants);return plants;
   });geometryDetail=2;
-  for(const [i,[s,d,angle]] of CROSSROADS_CARTS.entries()){
-    const cart=buildReferenceCoveredCart(i);cart.position.copy(scrollPoint(s,d));cart.position.y=GROUND_Y;
-    cart.rotation.y=REFERENCE_AZIMUTH-angle;cart.name="reference-covered-ox-cart";batchStatic(cart);group.add(cart);
-  }
   const crossroadsGround=createCrossroadsGround();batchStatic(crossroadsGround);group.add(crossroadsGround);
   const vendorSites: {position:THREE.Vector3;turn:number;shop:number}[]=[];
   MARKET.forEach(({ s, d, parasol: covered, size }, i) => {
@@ -1081,8 +1077,13 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
     if (shaded) marketParasol(shopRoot, i+(size<1?Math.floor(i/4):0), size < 1);
   });
   batchStatic(group);
+  const waitingCarts: ReturnType<typeof buildReferenceCoveredCart>[]=[];
+  for(const [i,[s,d,angle]] of CROSSROADS_CARTS.entries()){
+    const cart=buildReferenceCoveredCart(i,batchStatic);cart.position.copy(scrollPoint(s,d));cart.position.y=GROUND_Y;
+    cart.rotation.y=REFERENCE_AZIMUTH-angle;waitingCarts.push(cart);group.add(cart);
+  }
   // Preserve the district’s local culling bounds and shadow UVs.
-  group.add(gateDistrict(g=>batchStatic(g,g.name!=="moat-willows")));
+  group.add(gateDistrict(g=>batchStatic(g,g.name!=="moat-willows"),waitingCarts));
   detailedBuildings.forEach(b=>group.add(b.root));
   vegetationLevels.forEach(g=>group.add(g));
   let plantDetail:DetailLevel=1,plantShown:DetailLevel=1;
@@ -1326,6 +1327,7 @@ export function createBridgeStudy(seed = Math.floor(Math.random() * 10000)) {
       }
       plantShown=preview?Math.min(plantDetail,1) as DetailLevel:plantDetail;
       vegetationLevels.forEach((g,i)=>g.visible=i===plantShown);
+      for(const cart of waitingCarts)cart.pose(time);
       carts.forEach((cart, i) => {
         const pose = cartPose(i,time);
         cart.group.position.copy(scrollPoint(pose.s, pose.d));

@@ -1,6 +1,13 @@
 import { boatPose } from "./boatNavigation";
 
 export const tours = {
+  axis: {
+    en: "Bridge to city gate",
+    zh: "过虹桥，沿街入城",
+    duration: 50,
+    hold: 0,
+  },
+  river: { en: "River & street life", zh: "舟行市井", duration: 58, hold: 5 },
   passage: {
     en: "Gate to Rainbow Bridge",
     zh: "城楼至虹桥",
@@ -32,7 +39,59 @@ const classic: Shot[] = [
   [18, [6.8, -0.4, 1.6, 20, -79, 17], [8, -1.3, 1.4, 23, -56, 24]],
   [34, [7.7, 0, 1.35, 23, 12, 48], [-30, 0, 1.15, 155, 30, 30], "reveal"],
 ];
-const paths: Record<TourId, Shot[]> = {
+// The unbroken flight looks along the bridge, banks into the road on the
+// near shore and traces its dogleg west. Keep angles unwrapped at the turn.
+const avenue: [number, Pose][] = [
+  [0, [9, -11, 1.6, 17, 180, 32]],
+  [5, [9, -2, 2.47, 12.5, 176, 34]],
+  [9, [9, 5, 1.45, 14, 149, 38]],
+  [12, [7.3, 11.8, 1.14, 18, 116, 44]],
+  [16, [-2, 12.6, 1.14, 19, 89, 39]],
+  [21, [-15.8, 12.45, 1.16, 19, 69, 41]],
+  [24, [-21, 8.5, 1.1, 18, 76, 39]],
+  [30, [-36, 7.8, 1.05, 16, 97, 35]],
+  [37, [-55, 7.8, 1.1, 19, 76, 35]],
+  [43, [-71, 7.8, 1.6, 20, 75, 30]],
+  [48, [-84, 7.8, 3.4, 24, 88, 24]],
+  [50, [-86, 7.8, 4.6, 29, 90, 22]],
+];
+// Time-weighted cubic tangents keep the same velocity on either side of
+// a waypoint. A flat tangent preserves a constant axis and limits overshoot.
+function avenuePose(time: number): Pose {
+  const i = Math.max(
+    1,
+    avenue.findIndex(([end]) => time <= end),
+  );
+  const [from, a] = avenue[i - 1],
+    [to, b] = avenue[i];
+  const dt = to - from,
+    u = (time - from) / dt;
+  const speed = (i: number, k: number) => {
+    if (i === 0 || i === avenue.length - 1) return 0;
+    const [t, x] = avenue[i],
+      [prev, y] = avenue[i - 1],
+      [next, z] = avenue[i + 1];
+    const v = (x[k] - y[k]) / (t - prev),
+      w = (z[k] - x[k]) / (next - t);
+    return v * w <= 0 ? 0 : (2 * v * w) / (v + w);
+  };
+  return a.map(
+    (value, k) =>
+      value +
+      (b[k] - value) * u * u * (3 - 2 * u) +
+      dt * u * (1 - u) * ((1 - u) * speed(i - 1, k) - u * speed(i, k)),
+  ) as Pose;
+}
+const paths: Record<Exclude<TourId, "axis">, Shot[]> = {
+  river: [
+    [10, [4.2, 0.45, 1.71, 16.4, -90, 13], [3.3, 0.58, 1.82, 14, -90, 15], 3],
+    [16, [9, -2.2, 2.47, 8.5, 142, 28], [9, 2.4, 2.32, 8.1, 121, 32]],
+    [22, [8.6, 6, 1.22, 8.4, 24, 32], [7.5, 9.8, 0.87, 7.4, 46, 31]],
+    [33, [-29.1, 8.3, 1.1, 19, 46, 43], [-43, 7.8, 1.04, 15, 108, 34]],
+    [39, [-37.5, 7.3, 0.89, 8.4, 36, 40], [-40.6, 6.65, 0.87, 7.2, 9, 40]],
+    [45, [-76.8, 7.8, 1.85, 17, 90, 28], [-85.7, 7.8, 3.51, 24, 78, 27]],
+    [53, [-85.7, 7.8, 3.51, 24, 78, 27], [-30, 0, 1.15, 155, 30, 30], "reveal"],
+  ],
   classic,
   passage: [
     [8, [-84.4, 7.8, 4.45, 38, 46, 32], [-86, 7.8, 2.64, 19, 77, 24]],
@@ -57,6 +116,22 @@ export function flybyPose(
   aspect: number,
   route: TourId = "classic",
 ) {
+  if (route === "axis") {
+    const [s, depth, height, width, yaw, elevation] = avenuePose(
+      Math.min(tours.axis.duration, Math.max(0, time)),
+    );
+    return {
+      s,
+      depth,
+      height,
+      width:
+        width *
+        Math.pow(Math.min(1, (aspect * 9) / 16), 0.4) *
+        Math.max(1, (aspect * 9) / 16),
+      yaw,
+      elevation,
+    };
+  }
   const shots = paths[route];
   const index = shots.findIndex((shot) => time < shot[0]);
   const i = index < 0 ? shots.length - 1 : index;

@@ -28,7 +28,9 @@ it("retains the fine deciduous shoot canopy at every detail level", async () => 
     const planted = FEATURE_TREES.length + NATURE.filter((n) => !["reed", "rock"].includes(n.kind)).length;
     for (const detail of [0, 1, 2]) {
       const level = crowns.filter((c) => c.detail === detail);
-      expect(level).toHaveLength(planted);
+      // The 26 gate and moat trees have one fixed mesh at level 1.
+      const gateCount = detail === 1 ? 26 : 0;
+      expect(level).toHaveLength(planted + gateCount);
       expect(
         level.filter((c) => c.vertices === 0),
         `Bare crowns at detail ${detail}`,

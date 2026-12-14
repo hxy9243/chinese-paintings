@@ -273,7 +273,7 @@ export function buildGateTower() {
   return g;
 }
 
-export function gateDistrict(batch: (group: THREE.Group) => void) {
+export function gateDistrict(batch: (group: THREE.Group) => void, carts: ReturnType<typeof buildReferenceCoveredCart>[]) {
   const root = new THREE.Group();
   root.name = "western-gate-approach";
   root.rotation.y = REFERENCE_AZIMUTH;
@@ -316,11 +316,12 @@ export function gateDistrict(batch: (group: THREE.Group) => void) {
     [-59.2, 1.8, 1.3],
     [-82.2, 6.2, 3.16],
   ]) {
-    const wagon = buildReferenceCoveredCart(Math.floor(-x));
+    const wagon = buildReferenceCoveredCart(Math.floor(-x), batch);
     wagon.position.set(x, 0, z);
     wagon.rotation.y = a;
     wagon.scale.setScalar(0.89);
-    hamlet.add(wagon);
+    root.add(wagon);
+    carts.push(wagon);
   }
   for (const [x, z] of [
     [-68.3, 3.8],
