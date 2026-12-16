@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createSunlight,shadowGLSL} from './sunlight.js';
+import {createSceneLOD} from './scene-lod.js?v=19';
 import {createWaterReflections,reflectionGLSL} from './water-reflections.js';
 import {random} from './materials.js';
 import {terrainHeight,shoreGLSL,shoreDistanceMap,peaks} from './terrain.js';
@@ -374,7 +375,7 @@ function terrainBrushLines(paper){
 export function createInkLab(valley){
  const {renderer,model,scene,camera}=valley;
  const settings={mode:'ink',foldBrush:0,mineralStudy:0,brush:1,layers:1,wash:1,foliage:.9,shore:1,lines:1.05,ranges:true,paper:1,mist:.0013,wind:.55,water:.8,atmosphere:.90,motion:true,seconds:0};
- const sunlight=createSunlight(renderer,model);
+ const sunlight=createSunlight(renderer,model),sceneLOD=createSceneLOD(model);
  const reflections=createWaterReflections(renderer,model.water.position.y);
  // The 3D-material reference uses the same reflected geometry, but with
  // less pigment wash than the ink finish. Chain the existing sunlight hook.
@@ -445,16 +446,24 @@ export function createInkLab(valley){
    const study=settings.foldBrush>0||settings.mineralStudy>0;
    if(study!==studyEnabled){for(const mat of inkMaterials.values()){mat.defines??={};if(study)mat.defines.MOUNTAIN_BRUSH_STUDY=1;else delete mat.defines.MOUNTAIN_BRUSH_STUDY;mat.needsUpdate=true;}studyEnabled=study;}
    renderer.getDrawingBufferSize(size);const w=size.x,h=size.y;
-   if(inkTarget.width!==w||inkTarget.height!==h){for(const t of [inkTarget,dataTarget]){t.samples=w*h>1000000?2:4;t.setSize(w,h);}
-    post.uniforms.texel.value.set(1/w,1/h);post.uniforms.resolution.value.set(w,h);}
-   const reference=valley.renderQuality?.metadata();post.uniforms.paperResolution.value.set(reference?.referenceWidth??w,reference?.referenceHeight??h);
+   const reference=valley.renderQuality?.metadata();
+   sceneLOD.apply(reference);
+   for(const [target,samples] of [[inkTarget,reference?.samples??(w*h>1000000?2:4)],[dataTarget,reference?.normalSamples??(w*h>1000000?2:4)]]){
+    const resized=target.width!==w||target.height!==h;
+    const next=Math.min(samples,renderer.capabilities.maxSamples??samples),changed=target.samples!==next;
+    if(changed)target.samples=next;
+    if(resized)target.setSize(w,h);
+    else if(changed)target.dispose(); // Recreate framebuffer if only MSAA changes.
+   }
+   post.uniforms.texel.value.set(1/w,1/h);post.uniforms.resolution.value.set(w,h);
+   post.uniforms.paperResolution.value.set(reference?.referenceWidth??w,reference?.referenceHeight??h);
    camera.updateMatrixWorld();
    reflectionClock.value=settings.seconds*settings.water;
    const excluded=[model.water,waterStrokes,mountainStrokes,inkSky,sky];
-   const reflectionScale=reference?.preview ? .25 : .36;
+   const reflectionScale=reference?.tier==='far'&&reference?.preview ? .20 : reference?.preview ? .25 : .36;
    const reflectionPasses=reflectLake(w,h,reflectionScale,excluded);
    if(settings.mode==='original'){
-    renderer.render(scene,camera);lastStats={width:w,height:h,passes:1+reflectionPasses};return;
+    renderer.render(scene,camera);lastStats={width:w,height:h,passes:1+reflectionPasses,geometryLOD:sceneLOD.metadata()};return;
    }
    if(settings.mode==='filter')captureBaseline();
    sky.visible=false;inkSky.visible=true;scene.fog=null;scene.background=paper;
@@ -467,8 +476,8 @@ export function createInkLab(valley){
    scene.background=new THREE.Color(.5,.5,.5);renderer.setRenderTarget(dataTarget);renderer.render(scene,camera);
    restore();
    Object.assign(post.uniforms.mode,{value:settings.mode==='filter'?1:2});post.uniforms.lineAmount.value=settings.lines;post.uniforms.paperAmount.value=settings.paper;post.uniforms.washAmount.value=settings.wash;post.uniforms.clockSeconds.value=settings.seconds;post.uniforms.atmosphereAmount.value=settings.atmosphere;post.uniforms.mistAmount.value=settings.mist;post.uniforms.shoreSoftness.value=settings.shore;
-   renderer.render(screen,screenCam);lastStats={width:w,height:h,passes:(settings.mode==='filter'?4:3)+reflectionPasses,brushMaps:5,paperMaps:1,mountainStrokeSegments:mountainStrokes.userData.strokeSegments,structuralFoldCurves:mountainStrokes.userData.structuralCurves};
-  }finally{restore();busy=false;}
+   renderer.render(screen,screenCam);lastStats={width:w,height:h,geometryLOD:sceneLOD.metadata(),passes:(settings.mode==='filter'?4:3)+reflectionPasses,brushMaps:5,paperMaps:1,mountainStrokeSegments:mountainStrokes.userData.strokeSegments,structuralFoldCurves:mountainStrokes.userData.structuralCurves};
+  }finally{try{restore();}finally{sceneLOD.restore();busy=false;}}
  }
  const diagnosticTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.FloatType,depthBuffer:false});
  const diagnostic=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:post.uniforms,vertexShader:fullVertex,fragmentShader:`uniform sampler2D depthMap;uniform mat4 invProjection,cameraWorld;varying vec2 vUv;void main(){float d=texture2D(depthMap,vUv).x;vec4 p=invProjection*vec4(vUv*2.-1.,d*2.-1.,1.);vec3 world=(cameraWorld*vec4(p.xyz/p.w,1.)).xyz;gl_FragColor=vec4(world,d<.999999?1.:0.);}`});

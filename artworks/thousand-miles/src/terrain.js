@@ -158,7 +158,7 @@ function closedGrid(nx,nz,bounds,heightField,material,name,mineral=true){
  for(let j=0;j<edge.length;j++){const k=(j+1)%edge.length;idx.push(edge[j],edge[k],low[k],edge[j],low[k],low[j]);}
  const center=p.length/3;p.push((x0+x1)/2,-36,(z0+z1)/2);uv.push(0,0);min.push(0,0,0);strata.push(0,0,0,0);color.push(.1,.09,.04);for(let j=0;j<low.length;j++)idx.push(center,low[j],low[(j+1)%low.length]);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));g.setAttribute('aMineral',new THREE.Float32BufferAttribute(min,3));g.setAttribute('aRock',new THREE.Float32BufferAttribute(strata,4));g.setIndex(idx);g.computeVertexNormals();
- const mesh=new THREE.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.userData={closedVolume:true,referenceProjection:false};return mesh;
+ const mesh=new THREE.Mesh(g,material);mesh.name=name;mesh.receiveShadow=true;mesh.userData={closedVolume:true,referenceProjection:false,grid:{nx,nz}};return mesh;
 }
 export function buildTerrain(m){
  shoalGrids.length=0;

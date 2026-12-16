@@ -3,16 +3,16 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {sunlight} from './sunlight.js';
 import {terrainHeight} from './terrain.js';
-import {buildLandscape,addAtmosphere} from './scene.js?v=16';
-import {createInkLab} from './ink.js?v=18';
+import {buildLandscape,addAtmosphere} from './scene.js?v=19';
+import {createInkLab} from './ink.js?v=19';
 import {filmPose,duration as filmDuration} from './geese-film.js';
 import {filmSeed} from './geese.js';
-import {createRenderQuality} from './render-quality.js';
+import {createRenderQuality,projectionExtent} from './render-quality.js?v=19';
 const capture=new URLSearchParams(location.search).has('capture');
 const liveSeed=capture?filmSeed:Math.floor(Math.random()*4294967295);
 const scene=new THREE.Scene(),model=buildLandscape({flockSeed:liveSeed});scene.add(model.root);addAtmosphere(scene);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.domElement.tabIndex=0;document.body.prepend(renderer.domElement);
-const renderQuality=createRenderQuality(renderer,{capture,pixelRatio:devicePixelRatio,onRefine:()=>render()});
+const renderQuality=createRenderQuality(renderer,{capture,pixelRatio:devicePixelRatio,onRefine:()=>{if(!document.hidden)render();}});
 const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.12,1500),controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;controls.minDistance=.75;controls.maxDistance=600;controls.maxPolarAngle=Math.PI*.89;
 const H=model.bridge.hall.position;
 const views={
@@ -29,7 +29,18 @@ const route=new THREE.CatmullRomCurve3(flightPoints.map(p=>new THREE.Vector3(...
 // Set up the camera and ink passes before drawing the first frame.
 let renderEffect=null,environmentTicker=null,locked=true,playing=false,progress=0,flightStart=0,free=false,clay=false,baseFov=32,fit=true,last=performance.now(),clayMat=null,timeObserver=null,changingView=false,exporting=false;
 let cinema=false;
-const keys=new Set();function render(){if(locked)return;if(renderEffect&&!clay)renderEffect();else renderer.render(scene,camera);}
+const keys=new Set();
+let lastDraw=-Infinity;
+function render(){if(locked)return;lastDraw=performance.now();if(renderEffect&&!clay)renderEffect();else renderer.render(scene,camera);}
+function cameraExtent(){
+ // Free-flight's OrbitControls target is stale; eye height is a conservative
+ // proxy for scene scale when walking around houses or high above the valley.
+ const distance=free?Math.max(8,(camera.position.y-model.height(camera.position.x,camera.position.z))*3):camera.position.distanceTo(controls.target);
+ return projectionExtent(distance,camera.fov);
+}
+function cameraMoved(continuous=false){renderQuality.cameraMoved(continuous,cameraExtent());}
+function settleQuality(){renderQuality.settle(cameraExtent());}
+function drawDue(now){return now-lastDraw>=1000/renderQuality.metadata().fps-2;}
 let span=1, shift=0;
 function projection(){
  const referenceAspect=1779/801;
@@ -43,11 +54,11 @@ function projection(){
 function centerLens(){
  span=1;shift=0;
 }
-function resize(w=innerWidth,h=innerHeight){renderQuality.resize(w,h,{exact:capture||locked});camera.aspect=w/h;projection();render();}
-function stop(){if(cinema)exitFilm();playing=false;document.querySelector('#play').textContent='▶';document.querySelector('#fly').textContent='Fly to the bridge';}
-function setFree(value){free=value;controls.enabled=!value;document.querySelector('#free').setAttribute('aria-pressed',String(value));if(value){centerLens();projection();renderer.domElement.focus();}else controls.target.copy(camera.position).add(new THREE.Vector3(0,0,-8).applyQuaternion(camera.quaternion));document.querySelector('#help').textContent=value?'Drag to look · W/A/S/D move · Q/E descend or rise · Shift faster':'Drag to orbit · scroll closer · H hides controls';}
-function view(name){stop();if(free)setFree(false);const v=views[name];camera.position.set(...v.position);controls.target.set(...v.target);baseFov=v.fov;fit=!!v.fit;span=v.span??1;shift=v.shift??0;projection();camera.lookAt(controls.target);changingView=true;try{controls.update();}finally{changingView=false;}renderQuality.settle();document.querySelector('#view').value=name;render();}
-function setFlight(t){centerLens();progress=THREE.MathUtils.clamp(t,0,1);if(!locked){renderQuality.cameraMoved();timeObserver?.(progress*duration);}const p=route.getPoint(progress),aim=aims.getPoint(progress);p.y=Math.max(p.y,model.height(p.x,p.z)+1.2);camera.position.copy(p);controls.target.copy(aim);camera.lookAt(aim);baseFov=THREE.MathUtils.lerp(32,48,Math.sin(progress*Math.PI/2));fit=1-THREE.MathUtils.smoothstep(progress,0,.30);projection();document.querySelector('#timeline').value=String(Math.round(progress*1000));document.querySelector('#time').textContent=`0:${String(Math.floor(progress*duration)).padStart(2,'0')} / 0:20`;}
+function resize(w=innerWidth,h=innerHeight){camera.aspect=w/h;projection();renderQuality.resize(w,h,{exact:capture||locked,extent:cameraExtent()});render();}
+function stop(){if(cinema)exitFilm();if(playing){playing=false;settleQuality();render();}playing=false;document.querySelector('#play').textContent='▶';document.querySelector('#fly').textContent='Fly to the bridge';}
+function setFree(value){free=value;controls.enabled=!value;document.querySelector('#free').setAttribute('aria-pressed',String(value));if(value){centerLens();projection();renderer.domElement.focus();}else controls.target.copy(camera.position).add(new THREE.Vector3(0,0,-8).applyQuaternion(camera.quaternion));settleQuality();document.querySelector('#help').textContent=value?'Drag to look · W/A/S/D move · Q/E descend or rise · Shift faster':'Drag to orbit · scroll closer · H hides controls';}
+function view(name){stop();if(free)setFree(false);const v=views[name];camera.position.set(...v.position);controls.target.set(...v.target);baseFov=v.fov;fit=!!v.fit;span=v.span??1;shift=v.shift??0;projection();camera.lookAt(controls.target);changingView=true;try{controls.update();}finally{changingView=false;}settleQuality();document.querySelector('#view').value=name;render();}
+function setFlight(t){centerLens();progress=THREE.MathUtils.clamp(t,0,1);if(!locked)timeObserver?.(progress*duration);const p=route.getPoint(progress),aim=aims.getPoint(progress);p.y=Math.max(p.y,model.height(p.x,p.z)+1.2);camera.position.copy(p);controls.target.copy(aim);camera.lookAt(aim);baseFov=THREE.MathUtils.lerp(32,48,Math.sin(progress*Math.PI/2));fit=1-THREE.MathUtils.smoothstep(progress,0,.30);projection();if(!locked)cameraMoved(playing);document.querySelector('#timeline').value=String(Math.round(progress*1000));document.querySelector('#time').textContent=`0:${String(Math.floor(progress*duration)).padStart(2,'0')} / 0:20`;}
 function play(){if(playing){stop();return;}if(free)setFree(false);if(progress>.999)progress=0;playing=true;flightStart=performance.now()-progress*duration*1000;document.querySelector('#play').textContent='Ⅱ';document.querySelector('#fly').textContent='Pause flight';}
 let clayPresentation=null;
 function applyClay(value){
@@ -99,8 +110,8 @@ document.querySelector('#quality').onchange=e=>{renderQuality.setMode(e.target.v
  }
  stop();if(free)setFree(false);setFlight(+e.target.value/1000);render();};document.querySelector('#free').onclick=()=>{stop();setFree(!free);};document.querySelector('#clay').onclick=()=>applyClay(!clay);document.querySelector('#source').onclick=()=>{const e=document.querySelector('#source'),shown=e.getAttribute('aria-pressed')!=='true';e.setAttribute('aria-pressed',String(shown));document.querySelector('#reference').style.display=shown?'block':'none';};document.querySelector('#save').onclick=()=>saveDetailedView().catch(e=>{document.querySelector('#status').textContent=e.message;});document.querySelector('#about').onclick=()=>{stop();document.querySelector('#modal').style.display='grid';};document.querySelector('#closeModal').onclick=()=>document.querySelector('#modal').style.display='none';
 for(const b of document.querySelectorAll('[data-export]'))b.onclick=async()=>{const status=document.querySelector('#modelStatus');status.textContent='Preparing the modeled scene…';try{save(new Blob([await exportModel(b.dataset.export)],{type:'model/gltf-binary'}),`blue-green-${b.dataset.export}.glb`);status.textContent='Model ready.';}catch(e){status.textContent='Could not export: '+e.message;console.error(e);}};
-controls.addEventListener('start',stop);controls.addEventListener('change',()=>{if(locked||changingView)return;renderQuality.cameraMoved();if(!free)camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+.85);render();});
-let dragging=false,yaw=0,pitch=0;renderer.domElement.addEventListener('pointerdown',e=>{if(!free)return;dragging=true;const q=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');yaw=q.y;pitch=q.x;renderer.domElement.setPointerCapture(e.pointerId);});renderer.domElement.addEventListener('pointerup',()=>dragging=false);renderer.domElement.addEventListener('pointermove',e=>{if(!free||!dragging)return;renderQuality.cameraMoved();yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.003,-1.45,1.45);camera.rotation.set(pitch,yaw,0,'YXZ');render();});renderer.domElement.addEventListener('wheel',e=>{if(!free)return;e.preventDefault();renderQuality.cameraMoved();camera.position.addScaledVector(new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),-e.deltaY*.012);camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+1.1);render();},{passive:false});
+controls.addEventListener('start',stop);controls.addEventListener('change',()=>{if(locked||changingView)return;if(!free)camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+.85);cameraMoved();render();});
+let dragging=false,yaw=0,pitch=0;renderer.domElement.addEventListener('pointerdown',e=>{if(!free)return;dragging=true;const q=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');yaw=q.y;pitch=q.x;renderer.domElement.setPointerCapture(e.pointerId);});renderer.domElement.addEventListener('pointerup',()=>dragging=false);renderer.domElement.addEventListener('pointermove',e=>{if(!free||!dragging)return;yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.003,-1.45,1.45);camera.rotation.set(pitch,yaw,0,'YXZ');cameraMoved();render();});renderer.domElement.addEventListener('wheel',e=>{if(!free)return;e.preventDefault();camera.position.addScaledVector(new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),-e.deltaY*.012);camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+1.1);cameraMoved();render();},{passive:false});
 addEventListener('keydown',e=>{if(e.code==='KeyH'&&!['INPUT','SELECT'].includes(e.target.tagName))document.body.classList.toggle('hide-ui');if(e.code==='Escape'){stop();if(free)setFree(false);document.querySelector('#modal').style.display='none';}if(!free||['INPUT','SELECT'].includes(e.target.tagName))return;if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft'].includes(e.code)){keys.add(e.code);e.preventDefault();}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());addEventListener('resize',()=>resize());
 // The camera follows scene time even if audio is muted, blocked or unavailable.
 const score=document.querySelector('#score'),filmButton=document.querySelector('#film');
@@ -124,10 +135,10 @@ soundButton.onclick=()=>{
  if(soundOn&&cinema)score.currentTime=filmTime;
  updateSound();
 };
-document.addEventListener('visibilitychange',()=>{last=performance.now();updateSound();});
+document.addEventListener('visibilitychange',()=>{last=performance.now();updateSound();if(!document.hidden)render();});
 function toggleFilm(){
  filmPaused=!filmPaused;last=performance.now();
- if(filmPaused){renderQuality.settle();render();}
+ if(filmPaused){settleQuality();render();}
  playButton.textContent=filmPaused?'▶':'Ⅱ';
  playButton.setAttribute('aria-label',filmPaused?'Resume fly-by':'Pause fly-by');
  updateSound();
@@ -141,7 +152,7 @@ function showFilmFrame(seconds){
  controls.target.set(...pose.target);
  camera.lookAt(controls.target);baseFov=pose.fov;
  fit=camera.aspect<16/9?(16/9-camera.aspect)/(1779/801-camera.aspect):0;
- projection();lab.setTime(seconds);
+ projection();if(filmPaused)settleQuality();else cameraMoved(true);lab.setTime(seconds);
  document.querySelector('#timeline').value=String(Math.round(1000*seconds/filmDuration));
  document.querySelector('#time').textContent='0:'+String(Math.floor(seconds)).padStart(2,'0')+' / 0:30';
  render();
@@ -157,7 +168,7 @@ function exitFilm(){
  lab.settings.mode=priorMode;
  lab.setTime(priorTime);timeBase=priorTime;wallBase=performance.now();
  if(priorClay)applyClay(true);
- renderQuality.settle();render();
+ settleQuality();render();
 }
 filmButton.onclick=()=>{
  if(cinema){exitFilm();view('painting');return;}
@@ -171,18 +182,39 @@ filmButton.onclick=()=>{
  filmPaused=false;last=performance.now();
  playButton.textContent='Ⅱ';playButton.setAttribute('aria-label','Pause fly-by');
  if(!mutedByUser){soundOn=true;score.currentTime=0;updateSound();}
- renderQuality.cameraMoved(true);showFilmFrame(0);
+ showFilmFrame(0);
 };
 function animate(now){
+ requestAnimationFrame(animate);
+ // No background GPU work while hidden or during an explicit PNG export.
+ if(document.hidden||exporting){last=now;return;}
  if(cinema){
-  // A slow first shader compilation must not skip an entire shot.
+  if(filmPaused){last=now;return;}
+  if(!drawDue(now))return;
+  // Preserve the existing bounded advance after a slow shader compilation.
   const elapsed=Math.min(.5,Math.max(0,(now-last)/1000));last=now;
-  if(!filmPaused&&!document.hidden){
-   renderQuality.cameraMoved(true);
-   showFilmFrame(Math.min(filmDuration,filmTime+elapsed));
-   if(filmTime>=filmDuration){exitFilm();view('painting');}
-  }
-  requestAnimationFrame(animate);return;
+  showFilmFrame(Math.min(filmDuration,filmTime+elapsed));
+  if(filmTime>=filmDuration){exitFilm();view('painting');}
+  return;
  }
- if(exporting){last=now;requestAnimationFrame(animate);return;}const dt=Math.min((now-last)/1000,.05);last=now;const needs=environmentTicker?.(now);if(playing){progress=(now-flightStart)/20000;if(progress>=1){progress=1;stop();}setFlight(progress);render();}else if(needs)render();if(free&&keys.size){renderQuality.cameraMoved();const speed=dt*(keys.has('ShiftLeft')?27:8),forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);forward.y=right.y=0;forward.normalize();right.normalize();for(const[key,dir,s]of[['KeyW',forward,1],['KeyS',forward,-1],['KeyA',right,-1],['KeyD',right,1]])if(keys.has(key))camera.position.addScaledVector(dir,speed*s);if(keys.has('KeyQ'))camera.position.y-=speed*.7;if(keys.has('KeyE'))camera.position.y+=speed*.7;camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+1.1);render();}requestAnimationFrame(animate);}
+ const dt=Math.min((now-last)/1000,.05);last=now;
+ // Move continuously at the original speed but do not render a second time
+ // for environmental motion on the same frame.
+ const navigating=free&&keys.size>0;
+ if(navigating){
+  const speed=dt*(keys.has('ShiftLeft')?27:8),forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+  forward.y=right.y=0;forward.normalize();right.normalize();
+  for(const[key,dir,sign]of[['KeyW',forward,1],['KeyS',forward,-1],['KeyA',right,-1],['KeyD',right,1]])if(keys.has(key))camera.position.addScaledVector(dir,speed*sign);
+  if(keys.has('KeyQ'))camera.position.y-=speed*.7;
+  if(keys.has('KeyE'))camera.position.y+=speed*.7;
+  camera.position.y=Math.max(camera.position.y,model.height(camera.position.x,camera.position.z)+1.1);cameraMoved();
+ }
+ if(!drawDue(now))return;
+ const needs=environmentTicker?.(now);
+ if(playing){
+  progress=(now-flightStart)/20000;
+  const finished=progress>=1;
+  setFlight(Math.min(progress,1));if(finished)stop();else render();
+ }else if(needs||navigating)render();
+}
 locked=false;render();lab.ready=true;document.querySelector('#loading').style.display='none';document.querySelector('#status').textContent='Azurite blue · malachite green · jade water · morning mist';document.querySelector('#stats').textContent=`${model.stats.trees} slender trees · ${model.stats.bridgeSupports} bridge supports · ${model.stats.shoreBuildings} shore buildings · continuous 3D mountains and water`;requestAnimationFrame(animate);
