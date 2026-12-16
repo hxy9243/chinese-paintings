@@ -24,6 +24,10 @@ import {mountControls,captureColors} from "../../../apps/gallery/controls.js";
 import {flybyPose, tours, tourStart, type TourId} from "./flyby";
 import { RenderDemand } from "./renderDemand";
 import { createInkFinish } from "./inkFinish";
+import { createSunShadows } from "./sunShadows";
+import { riverReflectionUniforms } from "./paintMaterial";
+import { WATER_LEVEL } from "./riverSurface";
+import { createWaterReflections } from "../../thousand-miles/src/water-reflections.js";
 import { advanceSceneTime } from "./peopleMotion";
 import { PALETTES, ART_STYLES, ART_STYLE_LIST, type ScenePalette, type ArtStyleId } from "./scenePalette";
 import { boatPose } from "./passageLife";
@@ -154,6 +158,27 @@ export default function Mock3D() {
     const capture=new URLSearchParams(location.search).has("capture");
     const study = createBridgeStudy(9243);
     scene.add(study.group);
+    const shadows=createSunShadows(renderer);
+    const reflections=createWaterReflections(renderer,WATER_LEVEL);
+    // No water, wakes, or contact-shadow decals in the virtual camera.
+    const reflectionExcluded:THREE.Object3D[]=[];
+    study.group.traverse(object=>{
+      if(object instanceof THREE.Mesh){
+        const material=object.material;
+        if(material instanceof THREE.ShaderMaterial&&
+          (material.uniforms.water?.value||!material.uniforms.surfaceKind))reflectionExcluded.push(object);
+      }else if(object instanceof THREE.Line)reflectionExcluded.push(object);
+    });
+    function draw(view:THREE.Camera,preview=false){
+      shadows.render(scene,preview);
+      reflections.render(scene,view,reflectionExcluded,preview ? .27 : .40);
+      const r=reflections.uniforms;
+      riverReflectionUniforms.reflectedColor.value=r.reflectedColor.value;
+      riverReflectionUniforms.reflectedView.value.copy(r.reflectedView.value);
+      riverReflectionUniforms.reflectedTexel.value.copy(r.reflectedTexel.value);
+      riverReflectionUniforms.reflectionEnabled.value=r.reflectionEnabled.value;
+      finish.render(scene,view,paintingEnabled?inkSoftness:0);
+    }
     study.setPainting(true);
     // Keep the default silk rendering and give the other styles their own
     // ink and paper. The explicit ochre palette takes precedence.
@@ -313,7 +338,7 @@ export default function Mock3D() {
           finish.resize(el.clientWidth,el.clientHeight);
           previewResolution=false;
           study.update(animationTime,camera,el.clientHeight,false);
-          finish.render(scene,camera,paintingEnabled?inkSoftness:0);
+          draw(camera);
           captureColors(renderer.domElement).toBlob(blob=>{
             setSaving(false);
             if(!blob){setSaveError(true);return;}
@@ -420,7 +445,7 @@ export default function Mock3D() {
         camera.rotateZ(rollAngle);
         study.update(animationTime,camera,el.clientHeight,plan.preview);
         pending=false;
-        finish.render(scene,camera,paintingEnabled?inkSoftness:0);
+        draw(camera,plan.preview);
         renderer.domElement.dataset.quality=plan.preview?"preview":"refined";
         renderer.domElement.dataset.frames=String(++draws);
       }
@@ -455,7 +480,7 @@ export default function Mock3D() {
         // `preview` reproduces the drag frame: reduced resolution and drag-time models.
         renderer.setPixelRatio(options.preview?PREVIEW_RATIO:fullRatio);renderer.setSize(el.clientWidth,el.clientHeight);finish.resize(el.clientWidth,el.clientHeight);
         study.update(seconds,view,el.clientHeight,!!options.preview);renderer.info.autoReset=false;renderer.info.reset();
-        finish.render(scene,view,paintingEnabled?inkSoftness:0);
+        draw(view,!!options.preview);
         const stats={...study.metadata(),triangles:renderer.info.render.triangles,calls:renderer.info.render.calls};renderer.info.autoReset=true;return stats;
       },
       metadata:()=>study.metadata(),
@@ -481,6 +506,7 @@ export default function Mock3D() {
           materials.forEach((m) => m.dispose());
         }
       });
+      shadows.dispose();reflections.dispose();riverReflectionUniforms.reflectionEnabled.value=0;
       finish.dispose();
       renderer.dispose();
       renderer.domElement.remove();

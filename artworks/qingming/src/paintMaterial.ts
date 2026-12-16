@@ -10,7 +10,18 @@ import {
   currentArtStyleUniforms,
 } from "./scenePalette";
 import { roadUniforms, roadShader } from "./roadSurface";
-import { riverShader, waterBrushShader } from "./riverSurface";
+import { riverShader, waterBrushShader, WATER_LEVEL } from "./riverSurface";
+import { castShadowGLSL, shadowUniforms } from "./sunShadows";
+import { reflectionGLSL } from "../../thousand-miles/src/water-reflections.js";
+
+// All water surfaces (including the moat) share the same reflection buffer.
+export const riverReflectionUniforms = {
+  reflectedColor: { value: null as THREE.Texture | null },
+  reflectedView: { value: new THREE.Matrix4() },
+  reflectedTexel: { value: new THREE.Vector2(1,1) },
+  reflectionEnabled: { value: 0 },
+  reflectionLevel: { value: WATER_LEVEL },
+};
 
 // Geometry-space pigment stays attached while subjects and camera move.
 // Supports the 5 living-scroll art styles with Song tile/timber grain and 5-tone ink AO.
@@ -70,6 +81,8 @@ export function paintMaterial(
       water: { value: water ? 1 : 0 },
       waterTime,
       hullWashes:{value:hullWashes},
+      ...shadowUniforms,
+      ...(water ? riverReflectionUniforms : {}),
     },
     transparent: true,
     depthWrite: !ground,
@@ -111,7 +124,8 @@ export function paintMaterial(
           mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
       ${paintingBoundaryShader}
       ${bank ? roadShader : ""}
-      ${water ? waterBrushShader : ""}
+      ${castShadowGLSL}
+      ${water ? waterBrushShader + reflectionGLSL : ""}
       ${riverShader}
       void main(){
         #include <clipping_planes_fragment>
@@ -211,10 +225,11 @@ export function paintMaterial(
           float shallows=1.-smoothstep(.1,1.6,-shore);
           painted=mix(bed,sky,.13+fresnel*.42+flow*.19);
           painted=mix(painted,paper,shallows*(.12+underwash*.18));
-          // Rainbow Bridge timber arch & moored hull reflection wash in water
-          float bridgeDist=abs(river.x-9.+.08*sin(river.y*5.-waterTime*.85));
-          float bridgeRefl=(1.-smoothstep(1.45,2.45,bridgeDist))*(1.-shallows*.55);
-          painted=mix(painted,mix(paletteInk,vec3(.38,.31,.21),.55),bridgeRefl*(.39+.12*shadowContrast));
+          // Optical reflection follows the actual roofs, bridge, figures,
+          // and moving boats; the local hull wash below remains contact ink.
+          vec2 ripple=vec2(sin(river.y*12.-waterTime*1.6),sin(river.x*8.+river.y*5.-waterTime*1.2));
+          painted=reflectionWash(painted,point,ripple*vec2(.08,.045),
+            (.31+.24*fresnel+.10*mineralMix)*(.78+.22*flow));
           float soak=0.;
           vec2 q=river+vec2(.045*sin(river.y*27.+waterTime),.065*sin(river.x*4.-waterTime)+.03*sin(river.x*30.));
           for(int k=0;k<16;k++){
@@ -240,11 +255,8 @@ export function paintMaterial(
           marks*=(1.-.52*shallows)*(1.-.35*soak);
           painted=mix(painted,deep,min(.45,.37*marks.x));
           painted=mix(painted,mix(sky,paper,.55),min(.55,.57*marks.y)*(1.-.64*soak));
-          // The lower timber crossing casts a broken shadow across the moat.
-          if(river.x < -60.){
-            float span=1.-smoothstep(1.51,2.45,abs(q.y-7.72));
-            painted=mix(painted,vec3(.065,.11,.089),.43*span+.19*shallows);
-          }
+          // The solar map also covers the lower timber crossing and moat.
+          if(river.x < -60.)painted=mix(painted,vec3(.065,.11,.089),.11*shallows);
           // Small pockets of disturbed water catch the light along the quay.
           float lip=shore+.16*(flow-.5)+.18*(gust-.5);
           float lap=sin(lip*13.+t*1.65+flow*3.);
@@ -265,6 +277,11 @@ export function paintMaterial(
           painted*=1.-wet*(.11+noise(vec3(river*9.,2.))*.14);
           painted=mix(painted,paper,wet*noise(vec3(river*4.,9.))*.15);
         }
+        // Cast shadows wash the receiving pigment, rather than painting an
+        // opaque black patch. Stronger in color, still restrained on silk.
+        float castAmount=paintedShadow(point,n,sunDir);
+        float castStrength=water>.5 ? .40+.10*mineralMix : .25+.13*mineralMix;
+        painted*=1.-castAmount*castStrength*vec3(.94,.85,.72);
         // Depth-layered far-bank river mist in world scroll coordinates (scrollCoord.y < 0 is far bank)
         if(styleFinish.y>.35){
           float farMist=smoothstep(2.,-13.,scrollCoord.y)*(.65+.35*noise(vec3(scrollCoord*.22,3.1)));
@@ -284,7 +301,7 @@ export function paintMaterial(
         float passage=(1.-smoothstep(2.2,4.92,abs(scrollCoord.x+89.)))*
           (1.-smoothstep(2.15,2.43,abs(scrollCoord.y-7.8)))*(1.-smoothstep(4.,4.38,point.y));
         painted*=1.-.64*passage;
-        vec3 result=mix(localPigment*shade,painted,painting);
+        vec3 result=mix(localPigment*shade*(1.-castAmount*.24),painted,painting);
         float alpha=paintingEdgeAlpha(point);
         if(alpha<.001)discard;
         if(bank>.5)alpha*=smoothstep(-.30,.24,shore+(noise(vec3(river*12.,5.))-.5)*.15);

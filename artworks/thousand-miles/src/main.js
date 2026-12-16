@@ -4,7 +4,7 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {sunlight} from './sunlight.js';
 import {terrainHeight} from './terrain.js';
 import {buildLandscape,addAtmosphere} from './scene.js?v=16';
-import {createInkLab} from './ink.js?v=16';
+import {createInkLab} from './ink.js?v=17';
 import {filmPose,duration as filmDuration} from './geese-film.js';
 import {filmSeed} from './geese.js';
 import {createRenderQuality} from './render-quality.js';

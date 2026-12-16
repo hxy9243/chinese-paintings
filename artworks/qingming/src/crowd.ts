@@ -3,6 +3,9 @@ import { FIGURE_HEIGHT } from "./figures";
 import { dragDetail, projectedHeightPixels, type DetailLevel } from "../../../packages/scene-kit/lod";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { FIGURE_TYPES, figureDetail } from "./figureTypes";
+import { reflectedCamera } from "../../thousand-miles/src/water-reflections.js";
+import { WATER_LEVEL } from "./riverSurface";
+import { sunDirection } from "./sunShadows";
 
 // Logical articulated actors feed compact instance buffers. Each level owns
 // genuinely different geometry; distant detail is not just a smaller framebuffer.
@@ -99,7 +102,9 @@ export function createCrowd(parent: THREE.Group,
     update(camera?: THREE.Camera, viewportHeight=800, preview=false) {
       parent.updateMatrixWorld(true);
       const inverse=parent.matrixWorld.clone().invert(), matrix=new THREE.Matrix4(), center=new THREE.Vector3(),scale=new THREE.Vector3();
-      const frustum=new THREE.Frustum(),sphere=new THREE.Sphere();
+      const frustum=new THREE.Frustum(),sphere=new THREE.Sphere(),mirrorFrustum=new THREE.Frustum();
+      const mirror=camera&&camera.position.y>WATER_LEVEL?reflectedCamera(camera,WATER_LEVEL):null;
+      if(mirror)mirrorFrustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse));
       if(camera){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
       for(const actor of actors) {
         if(!camera){actor.userData.inView=true;continue;}
@@ -113,7 +118,12 @@ export function createCrowd(parent: THREE.Group,
         actor.userData.lod=figureDetail(pixels,actor.userData.lod);
         actor.userData.detail=preview?dragDetail(actor.userData.lod):actor.userData.lod;
         sphere.center.copy(center);sphere.center.y+=FIGURE_HEIGHT*scale.y*.5;sphere.radius=FIGURE_HEIGHT*scale.y*.85;
-        actor.userData.inView=frustum.intersectsSphere(sphere);
+        // Include people just outside the direct view if their reflected
+        // figure or projected shadow can still appear on screen.
+        const reflected=!!mirror&&mirrorFrustum.intersectsSphere(sphere);
+        const visible=frustum.intersectsSphere(sphere);
+        sphere.center.addScaledVector(sunDirection,-FIGURE_HEIGHT*scale.y*.65/sunDirection.y);
+        actor.userData.inView=visible||reflected||frustum.intersectsSphere(sphere);
       }
       for(const pool of pools) {
         if(!pool.attribute||!pool.geometry||!pool.drawable)continue;
