@@ -80,7 +80,9 @@ ${naturalColorsGLSL}
 ${shoreGLSL}
 ${contactGLSL}
 ${shadowGLSL}
+#ifdef LAKE_REFLECTION
 ${reflectionGLSL}
+#endif
 ${trailGLSL}
 ${lakeFlowGLSL}
 ${foliageGlazeGLSL}
@@ -200,6 +202,7 @@ void main(){
  if(category>3.5&&category<4.5){
   vec2 waterUV=restPoint.xz;
   waterUV.x+=.24*(noise(vec3(advectLake(waterUV,clockSeconds)*vec2(.34,2.3),3.))-.5);
+  #ifdef LAKE_REFLECTION
   // Broken, gently blurred reflections retain the jade wash beneath them.
   // World-space ripples stop the pigment from sliding with the camera.
   float clock=clockSeconds*waterMotion;
@@ -207,6 +210,7 @@ void main(){
     vec2(.46,.24);
   float grazing=pow(1.-abs(dot(n,normalize(cameraPosition-wp))),2.);
   color=reflectionWash(color,wp,ripple,(.38+.24*grazing)*(.82+.18*medium));
+  #endif
   color*=1.-.47*contact(waterUV);
  }
  if(category>6.5){
@@ -390,10 +394,16 @@ export function createInkLab(valley){
  waterBase.needsUpdate=true;
  valley.shadeMaterial=sunlight.shadeMaterial;
  const groundInk=contactMap(model),trailInk=trailMap();
- const paper=new THREE.Color(naturalPalette.paper),atlas=brushAtlas(),foliageMap=foliageAtlas(),paperMap=paperTexture(),tonalBrush=createTonalBrushMaps(),inkMaterials=new Map(),dataMaterials=new Map();
+ const paper=new THREE.Color(naturalPalette.paper),atlas=brushAtlas(),foliageMap=foliageAtlas(),paperMap=paperTexture(),tonalBrush=createTonalBrushMaps(),inkMaterials=new Map(),dataMaterials=new Map(),reflectionMaterials=new Map();
  for(const [name,base] of Object.entries(model.materials)){
   const cat=categories[name],pigment=pigments[name],vegetation=['leaves','leafSmall','reed','bark','darkBark'].includes(name)?1:0,detailKind={leaves:1,leafSmall:2,bark:3,darkBark:3,roof:4,timber:5,timberDark:5,plaster:6,water:7,reed:8,rocks:9,path:10}[name]||0;
-  const mat=new THREE.ShaderMaterial({name:'Ink brush · '+name,side:base.side,uniforms:{...sunlight.uniforms,...reflections.uniforms,trailInk:{value:trailInk},groundInk:{value:groundInk},shoreDistanceMap:{value:shoreDistanceMap},paper:{value:paper},pigment:{value:new THREE.Color(pigment[0])},category:{value:cat},rangeLevel:{value:({rangeNear:1,rangeMiddle:2,rangeFar:3}[name]||0)},density:{value:pigment[1]},brushAmount:{value:1},layerAmount:{value:1},washAmount:{value:1},toneLight:{value:tonalBrush.maps[0]},toneMiddle:{value:tonalBrush.maps[1]},toneDark:{value:tonalBrush.maps[2]},clockSeconds:{value:0},windStrength:{value:settings.wind},waterMotion:{value:settings.water},foliageAmount:{value:settings.foliage},foldBrushAmount:{value:0},mineralStudyAmount:{value:0},vegetation:{value:vegetation},detailKind:{value:detailKind},atlas:{value:atlas},foliageMap:{value:foliageMap}},vertexShader:vertex,fragmentShader:fragment,toneMapped:false});
+  // The reflection is a low-resolution pigment silhouette, not another
+  // full expensive ink/normal render. It uses the same actual scene geometry.
+  const reflectionMat=new THREE.MeshBasicMaterial({name:'Reflection pigment · '+name,color:base.vertexColors?0xffffff:pigment[0],vertexColors:base.vertexColors,side:base.side,toneMapped:false});
+  if(name==='path'||name==='brook'||name==='goose'||name==='leafSmall'||name==='reed')reflectionMat.visible=false;
+  reflectionMaterials.set(base,reflectionMat);
+  const isLake=name==='water';
+  const mat=new THREE.ShaderMaterial({name:'Ink brush · '+name,side:base.side,defines:isLake?{LAKE_REFLECTION:1}:{},uniforms:{...sunlight.uniforms,...(isLake?reflections.uniforms:{}),trailInk:{value:trailInk},groundInk:{value:groundInk},shoreDistanceMap:{value:shoreDistanceMap},paper:{value:paper},pigment:{value:new THREE.Color(pigment[0])},category:{value:cat},rangeLevel:{value:({rangeNear:1,rangeMiddle:2,rangeFar:3}[name]||0)},density:{value:pigment[1]},brushAmount:{value:1},layerAmount:{value:1},washAmount:{value:1},toneLight:{value:tonalBrush.maps[0]},toneMiddle:{value:tonalBrush.maps[1]},toneDark:{value:tonalBrush.maps[2]},clockSeconds:{value:0},windStrength:{value:settings.wind},waterMotion:{value:settings.water},foliageAmount:{value:settings.foliage},foldBrushAmount:{value:0},mineralStudyAmount:{value:0},vegetation:{value:vegetation},detailKind:{value:detailKind},atlas:{value:atlas},foliageMap:{value:foliageMap}},vertexShader:vertex,fragmentShader:fragment,toneMapped:false});
   mat.defaultAttributeValues.aAnchor=[0,0,0,0];mat.defaultAttributeValues.aMineral=[0,0,0];mat.defaultAttributeValues.aRock=[0,0,0,0];inkMaterials.set(base,mat);
   const data=new THREE.ShaderMaterial({side:base.side,uniforms:{category:{value:cat},diagnosticRest:{value:0},clockSeconds:{value:0},windStrength:{value:settings.wind},vegetation:{value:vegetation}},vertexShader:vertex,fragmentShader:'varying vec3 wn;varying vec3 restPoint;uniform float category,diagnosticRest;void main(){if(diagnosticRest>.5){gl_FragColor=vec4(restPoint,1.);return;}vec3 n=normalize(wn);if(!gl_FrontFacing)n=-n;gl_FragColor=vec4(n*.5+.5,(category+1.)/10.);}',toneMapped:false});
   if(name==='path')mat.visible=data.visible=false;
@@ -406,7 +416,21 @@ export function createInkLab(valley){
  const screen=new THREE.Scene(),screenCam=new THREE.Camera();screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),post));
  const sky=scene.getObjectByName('Distant atmospheric sky'),savedBackground=scene.background,savedFog=scene.fog;
  const mountainStrokes=terrainBrushLines(paper),waterStrokes=createWaterStrokes(atlas),inkSky=createInkSky(noise);scene.add(mountainStrokes,waterStrokes,inkSky);
- const meshes=[];model.root.traverse(o=>{if(o.isMesh)meshes.push(o);});let size=new THREE.Vector2(),busy=false,lastStats={},studyEnabled=false;
+ const meshes=[];model.root.traverse(o=>{if(o.isMesh)meshes.push(o);});let size=new THREE.Vector2(),busy=false,lastStats={},studyEnabled=false,reflectionKey='';
+ // Landscapes and settlements are static. Retain the reflected pigment
+ // between motion frames, and let the lake shader animate its ripples.
+ // This avoids rendering all the forest and mountains a second time at rest.
+ function reflectLake(w,h,scale,excluded){
+  const key=[...camera.matrixWorld.elements,...camera.projectionMatrix.elements,w,h,scale,settings.ranges].join(',');
+  if(key===reflectionKey&&reflections.uniforms.reflectionEnabled.value)return 0;
+  const saved=meshes.map(o=>o.material);
+  try{
+   for(const o of meshes)o.material=reflectionMaterials.get(model.saved.get(o))??o.material;
+   reflections.render(scene,camera,excluded,scale);
+   reflectionKey=key;return 1;
+  }finally{meshes.forEach((o,i)=>o.material=saved[i]);}
+ }
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{reflectionKey='';});
  function restore(){mountainStrokes.visible=waterStrokes.visible=inkSky.visible=false;for(const o of meshes)o.material=model.saved.get(o);sky.visible=true;scene.background=savedBackground;scene.fog=savedFog;renderer.setRenderTarget(null);}
  // The old material reference is generated only for explicit diagnostics or
  // the research filter. Normal ink rendering never draws or copies it.
@@ -421,35 +445,29 @@ export function createInkLab(valley){
    const study=settings.foldBrush>0||settings.mineralStudy>0;
    if(study!==studyEnabled){for(const mat of inkMaterials.values()){mat.defines??={};if(study)mat.defines.MOUNTAIN_BRUSH_STUDY=1;else delete mat.defines.MOUNTAIN_BRUSH_STUDY;mat.needsUpdate=true;}studyEnabled=study;}
    renderer.getDrawingBufferSize(size);const w=size.x,h=size.y;
-   if(inkTarget.width!==w||inkTarget.height!==h){for(const t of [inkTarget,dataTarget])t.setSize(w,h);
+   if(inkTarget.width!==w||inkTarget.height!==h){for(const t of [inkTarget,dataTarget]){t.samples=w*h>1000000?2:4;t.setSize(w,h);}
     post.uniforms.texel.value.set(1/w,1/h);post.uniforms.resolution.value.set(w,h);}
    const reference=valley.renderQuality?.metadata();post.uniforms.paperResolution.value.set(reference?.referenceWidth??w,reference?.referenceHeight??h);
    camera.updateMatrixWorld();
    reflectionClock.value=settings.seconds*settings.water;
    const excluded=[model.water,waterStrokes,mountainStrokes,inkSky,sky];
    const reflectionScale=reference?.preview ? .25 : .36;
+   const reflectionPasses=reflectLake(w,h,reflectionScale,excluded);
    if(settings.mode==='original'){
-    reflections.render(scene,camera,excluded,reflectionScale);
-    renderer.render(scene,camera);lastStats={width:w,height:h,passes:2};return;
+    renderer.render(scene,camera);lastStats={width:w,height:h,passes:1+reflectionPasses};return;
    }
-   if(settings.mode==='filter'){
-    reflections.render(scene,camera,excluded,reflectionScale);
-    captureBaseline();
-   }
+   if(settings.mode==='filter')captureBaseline();
    sky.visible=false;inkSky.visible=true;scene.fog=null;scene.background=paper;
    for(const o of meshes){const mat=inkMaterials.get(model.saved.get(o));if(mat){mat.uniforms.foldBrushAmount.value=settings.foldBrush;mat.uniforms.mineralStudyAmount.value=settings.mineralStudy;mat.uniforms.brushAmount.value=settings.brush;mat.uniforms.layerAmount.value=settings.layers;mat.uniforms.washAmount.value=settings.wash;mat.uniforms.clockSeconds.value=settings.seconds;mat.uniforms.windStrength.value=settings.wind;mat.uniforms.waterMotion.value=settings.water;mat.uniforms.foliageAmount.value=settings.foliage;o.material=mat;}}
    mountainStrokes.visible=true;mountainStrokes.material.uniforms.amount.value=settings.brush*(.55+.45*settings.lines);mountainStrokes.material.uniforms.mist.value=settings.mist;
    waterStrokes.visible=true;waterStrokes.material.uniforms.clockSeconds.value=settings.seconds;waterStrokes.material.uniforms.waterMotion.value=settings.water;waterStrokes.material.uniforms.brushAmount.value=settings.brush;
    inkSky.material.uniforms.clockSeconds.value=settings.seconds;inkSky.material.uniforms.atmosphereAmount.value=settings.atmosphere;
-   // Render only the mirrored three-dimensional painting, not its sky,
-   // surface brush marks, or the lake itself (which would feed back).
-   reflections.render(scene,camera,excluded,reflectionScale);
    renderer.setRenderTarget(inkTarget);renderer.render(scene,camera);mountainStrokes.visible=waterStrokes.visible=inkSky.visible=false;
    for(const o of meshes){const mat=dataMaterials.get(model.saved.get(o));if(mat){mat.uniforms.clockSeconds.value=settings.seconds;mat.uniforms.windStrength.value=settings.wind;o.material=mat;}}
    scene.background=new THREE.Color(.5,.5,.5);renderer.setRenderTarget(dataTarget);renderer.render(scene,camera);
    restore();
    Object.assign(post.uniforms.mode,{value:settings.mode==='filter'?1:2});post.uniforms.lineAmount.value=settings.lines;post.uniforms.paperAmount.value=settings.paper;post.uniforms.washAmount.value=settings.wash;post.uniforms.clockSeconds.value=settings.seconds;post.uniforms.atmosphereAmount.value=settings.atmosphere;post.uniforms.mistAmount.value=settings.mist;post.uniforms.shoreSoftness.value=settings.shore;
-   renderer.render(screen,screenCam);lastStats={width:w,height:h,passes:settings.mode==='filter'?6:4,brushMaps:5,paperMaps:1,mountainStrokeSegments:mountainStrokes.userData.strokeSegments,structuralFoldCurves:mountainStrokes.userData.structuralCurves};
+   renderer.render(screen,screenCam);lastStats={width:w,height:h,passes:(settings.mode==='filter'?4:3)+reflectionPasses,brushMaps:5,paperMaps:1,mountainStrokeSegments:mountainStrokes.userData.strokeSegments,structuralFoldCurves:mountainStrokes.userData.structuralCurves};
   }finally{restore();busy=false;}
  }
  const diagnosticTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.FloatType,depthBuffer:false});
