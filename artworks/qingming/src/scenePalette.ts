@@ -1,3 +1,4 @@
+import { setSilverSun } from "./sunShadows";
 import * as THREE from "three";
 import {
   ART_STYLES,
@@ -52,6 +53,7 @@ export function setScenePalette(value: ScenePalette) {
 export function setSceneArtStyle(styleId: ArtStyleId): ArtStyleSpec {
   const spec = ART_STYLES[styleId] ?? ART_STYLES["jiehua-ink"];
   currentStyle = spec.id;
+  setSilverSun(spec.id === "silver-river");
   currentArtStyleUniforms.silverRiver.value = spec.id === "silver-river" ? 1 : 0;
   currentArtStyleUniforms.styleSurface.value.set(...spec.surfaceParams);
   currentArtStyleUniforms.styleFinish.value.set(...spec.finishParams);

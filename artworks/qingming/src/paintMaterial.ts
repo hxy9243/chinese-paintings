@@ -1,3 +1,4 @@
+import { silverWaterShader, wakeTracks } from "./silverWater";
 import * as THREE from "three";
 import { PAINTING_BOUNDS, paintingBoundaryShader } from "./paintingBoundary";
 import {
@@ -89,7 +90,7 @@ export function paintMaterial(
       waterTime,
       hullWashes:{value:hullWashes},
       ...shadowUniforms,
-      ...(water ? riverReflectionUniforms : {}),
+      ...(water ? { ...riverReflectionUniforms, wakeTracks: { value: wakeTracks } } : {}),
     },
     transparent: true,
     depthWrite: !ground,
@@ -117,7 +118,7 @@ export function paintMaterial(
       }`,
     fragmentShader: `
       #include <clipping_planes_pars_fragment>
-      uniform vec4 hullWashes[16];
+      uniform vec4 hullWashes[16]; uniform vec3 sunDir;
       ${foliage ? "varying vec2 leafWash;" : ""}
       ${vertexPaint?"varying vec3 silkTone; varying vec4 mineralTone;":""}
       uniform vec3 pigment;uniform vec3 alternatePigment;uniform float paletteAmount;uniform vec3 palettePaper;uniform vec3 paletteInk;
@@ -134,7 +135,7 @@ export function paintMaterial(
       ${paintingBoundaryShader}
       ${bank ? roadShader : ""}
       ${castShadowGLSL}
-      ${water ? waterBrushShader + reflectionGLSL : ""}
+      ${water ? waterBrushShader + reflectionGLSL + silverWaterShader : ""}
       ${riverShader}
       void main(){
         #include <clipping_planes_fragment>
@@ -142,7 +143,8 @@ export function paintMaterial(
         vec3 n=normalize(facing);
         float aoStrength=styleSurface.x, tileDetail=styleSurface.y, mineralSat=styleSurface.z, shadowContrast=styleSurface.w;
         float wash=noise(stroke*1.8)*.62+noise(stroke*7.5)*.38;
-        vec3 sunDir=normalize(vec3(-.58,1.,.74));
+        vec3 back=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+        vec3 viewRay=isOrthographic ? back : normalize(cameraPosition-point);
         // The two roof slopes have opposite triangle winding.
         float roofPart=${vertexPaint?"mineralTone.a":"max(0.,surfaceKind-5.)*.5"};
         bool tile=(surfaceKind>.5 && surfaceKind<1.5) || (silverRiver>.5 && roofPart>.25);
@@ -196,14 +198,21 @@ export function paintMaterial(
           float ridgeHighlight=smoothstep(.65,.98,course)*.08*tileDetail;
           float joint=smoothstep(.86,.99,lap)*.11*tileDetail;
           if(silverRiver>.5){
-            // Broken highlights along raised courses. Integrate the thin lines at distance.
-            float phase=(stroke.x+stroke.z*.15)*56.;
-            float detail=1.-smoothstep(2.6,5.4,fwidth(phase));
-            float crest=mix(.13,smoothstep(.58,.99,course),detail);
-            float lightSide=smoothstep(.32,.86,sunDot)*smoothstep(.35,.75,n.y);
-            float sheen=smoothstep(.28,.77,glaze);
+            // Only the tile facets facing the sun/eye bisector can flash.
+            // Weathering breaks up adjoining courses even on repeated houses.
+            float spec=max(0.,dot(n,normalize(sunDir+viewRay)));
             float cap=step(.75,roofPart);
-            silver=lightSide*mix(crest,.28+.32*crest,cap)*(.14+.58*sheen);
+            float weather=noise(point*vec3(1.15,1.8,1.15)+vec3(11.,4.,8.));
+            float spots=smoothstep(.52,.74,weather*.67+wash*.33);
+            painted*=.76+.45*weather;
+            float lit=smoothstep(.13,.51,sunDot)*smoothstep(.02,.24,dot(n,viewRay));
+            float detail=1.-smoothstep(2.6,5.4,fwidth((stroke.x+stroke.z*.15)*56.));
+            float crest=mix(.12,smoothstep(.75,.99,course),detail);
+            // Rough shallow clay reflects a softer, wider lobe than ridge caps.
+            silver=lit*spots*mix(pow(spec,39.)*(.065+.89*crest),pow(spec,95.)*.82,cap);
+            ridgeHighlight=0.;
+            trough*=detail;
+            joint*=detail;
           }
           painted=mix(painted,paletteInk,clamp(trough+joint,0.,.42));
           painted=mix(painted,paper,ridgeHighlight);
@@ -230,12 +239,19 @@ export function paintMaterial(
         painted=mix(painted,paletteInk,clamp(cavity,0.,.52));
         // Subtle warm raking highlight on sunlit roofs & bridge timbers in high-contrast styles
         float sunHighlight=pow(sunDot,3.)*max(0.,shadowContrast-.75)*.14;
-        painted=mix(painted,paper*1.06,clamp(sunHighlight,0.,.18));
+        if(!tile || silverRiver<.5)painted=mix(painted,paper*1.06,clamp(sunHighlight,0.,.18));
 
         vec2 river=riverPoint(point);
         float shore=river.x < -60. ? abs(river.x+76.)-3.16 : shoreDistance(river);
         if(bank>.5 && river.x < -60. && shore<0.)discard;
-        ${water ? `{
+        ${water ? `if(silverRiver>.5){
+          // The scroll camera orbits at 110 units. Bring the virtual eye
+          // within 21 units of its target while preserving its heading.
+          vec3 reflectedEye=isOrthographic ? normalize(cameraPosition-point-back*(110.-21.)) : viewRay;
+          vec4 waterLight=silverWater(point,river,shore,waterTime,reflectedEye,sunDir);
+          painted=waterLight.rgb;
+          silver=waterLight.a;
+        }else{
           vec2 stream=streamCoords(river);
           float flow=noise(vec3((stream.x-waterTime*.09)*.62,stream.y*2.3,4.));
           float underwash=noise(vec3(river*.65,19.));
@@ -248,10 +264,6 @@ export function paintMaterial(
           vec3 bed=mix(localPigment,jadeTint,.24+underwash*.20+max(0.,mineralSat)*.18);
           vec3 sky=mix(paper,vec3(.68,.79,.74),.35);
           float shallows=1.-smoothstep(.1,1.6,-shore);
-          if(silverRiver>.5){
-            bed=mix(vec3(.043,.138,.165),vec3(.120,.319,.355),underwash);
-            sky=vec3(.54,.75,.80);
-          }
           painted=mix(bed,sky,.13+fresnel*.42+flow*.19);
           painted=mix(painted,paper,shallows*(.12+underwash*.18));
           // Optical reflection follows the actual roofs, bridge, figures,
@@ -284,26 +296,6 @@ export function paintMaterial(
           marks*=(1.-.52*shallows)*(1.-.35*soak);
           painted=mix(painted,deep,min(.45,.37*marks.x));
           painted=mix(painted,mix(sky,paper,.55),min(.55,.57*marks.y)*(1.-.64*soak));
-          if(silverRiver>.5){
-            // Broken, view-dependent sunlight in two open reaches of the painted river.
-            // Coordinates follow the scroll, so a pan never drags the glints along.
-            vec2 lane=(river-vec2(-.7,-.50))/vec2(6.8,1.55);
-            vec2 bend=(river-vec2(-20.,-6.))/vec2(1.9,6.);
-            float reachLight=exp(-dot(lane,lane))+.68*exp(-dot(bend,bend));
-            float sunPath=clamp(reachLight*(.76+.50*gust),0.,1.);
-            float exposed=(1.-soak)*(1.-shallows);
-            float tilt=dot(normal,normalize(sunDir+eye));
-            float sparkle=smoothstep(.45,.99,tilt);
-            // A wide and a fine family of short strokes, filtered at scroll zoom.
-            vec2 uv=river*vec2(7.5,19.);
-            float footprint=max(fwidth(uv.x),fwidth(uv.y));
-            float fine=1.-smoothstep(.68,1.55,footprint);
-            float crest=noise(vec3(uv+vec2(-t*.42,flow*2.1),t*.62));
-            float flecks=smoothstep(.54,.76,crest+.12*fold+.08*(breeze-.5));
-            float strokes=mix(.10,flecks,fine);
-            silver=exposed*(.17*marks.y+.09*sunPath+
-              strokes*(.032+2.7*sunPath*sunPath)*(.52+.48*sparkle));
-          }
           // The solar map also covers the lower timber crossing and moat.
           if(river.x < -60.)painted=mix(painted,vec3(.065,.11,.089),.11*shallows);
           // Small pockets of disturbed water catch the light along the quay.
@@ -334,7 +326,7 @@ export function paintMaterial(
           castStrength+=.13;
           if(tile)painted=mix(painted,vec3(.026,.038,.057),.69);
           if(bank>.5)painted*=vec3(1.24,1.17,1.12);
-          if(water>.5)painted*=vec3(.68,.81,.90);
+          if(water>.5)castStrength=.46;
           if(surfaceKind>4.5)painted*=1.+.19*sunDot;
         }
         painted*=1.-castAmount*castStrength*vec3(.94,.85,.72);
@@ -362,7 +354,8 @@ export function paintMaterial(
           ${foliage ? `
           // Leaf tone rises from heel to tip, even as the crown moves in the wind.
           float tip=smoothstep(.60,.91,light);
-          silver=tip*(.39+.56*abs(dot(n,sunDir)))*(1.-leafWash.y);
+          float shine=pow(abs(dot(n,normalize(sunDir+viewRay))),23.);
+          silver=tip*(.19+.26*abs(dot(n,sunDir))+.57*shine)*(1.-leafWash.y);
           highlight=vec3(1.,.98,.64);` : ""}
           float direct=1.-smoothstep(.05,.85,castAmount);
           painted=mix(painted,highlight,clamp(silver*direct,0.,1.));

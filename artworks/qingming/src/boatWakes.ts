@@ -1,3 +1,4 @@
+import { wakeTracks } from "./silverWater";
 import * as THREE from "three";
 import { paintingBoundaryShader } from "./paintingBoundary";
 import { BOATS, shoreDepth } from "./passageLayout";
@@ -5,8 +6,28 @@ import { boatPose } from "./passageLife";
 import { BOAT_SPEED } from "./boatNavigation";
 import { scrollPoint } from "./scrollLayout";
 import { waterTime } from "./paintMaterial";
-import { palettePaper } from "./scenePalette";
+import { getSceneArtStyle, palettePaper } from "./scenePalette";
 import { waterHeight } from "./riverSurface";
+
+export function updateWakeTracks(time: number) {
+  const seconds = 17;
+  BOATS.forEach(({length, width}, i) => {
+    const now = boatPose(i, time);
+    const then = boatPose(i, time - seconds);
+    const dx = now.s - then.s, dy = now.d - then.d;
+    const speed = Math.hypot(dx, dy) / (seconds * BOAT_SPEED);
+    // A boat wrapping at the edge of the scroll starts with clean water.
+    if (speed > 2) {
+      wakeTracks[i].set(0, 0, width / 2, 0);
+      return;
+    }
+    wakeTracks[i].set(
+      dx - length * .5 * (Math.cos(now.angle) - Math.cos(then.angle)),
+      dy - length * .5 * (Math.sin(now.angle) - Math.sin(then.angle)),
+      width / 2, Math.min(1, speed),
+    );
+  });
+}
 
 const SEGMENTS = 40,
   LIFETIME = 34,
@@ -92,6 +113,9 @@ export function createBoatWakes() {
   return {
     mesh,
     update(time: number) {
+      // Silver River bends the reflection itself at each hull.
+      mesh.visible = getSceneArtStyle() !== "silver-river";
+      if (!mesh.visible) return updateWakeTracks(time);
       let vertex = 0;
       BOATS.forEach((boat, index) => {
         const current = boatPose(index, time);

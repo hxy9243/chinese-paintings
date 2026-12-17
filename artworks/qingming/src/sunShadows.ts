@@ -1,9 +1,16 @@
 import * as THREE from "three";
 import { paintingBoundaryShader } from "./paintingBoundary";
 
-export const sunDirection = new THREE.Vector3(-.58, 1, .74).normalize();
+const originalSun = new THREE.Vector3(-.58, 1, .74).normalize();
+// Across the river from the bridge camera, high enough for daylight.
+const silverSun = new THREE.Vector3(.025, .82, -1).normalize();
+export const sunDirection = originalSun.clone();
+export function setSilverSun(enabled: boolean) {
+  sunDirection.copy(enabled ? silverSun : originalSun);
+}
 // Shared by all paint materials, including the instanced crowd's clones.
 export const shadowUniforms = {
+  sunDir: { value: sunDirection },
   castDepth: { value: null as THREE.DepthTexture | null },
   castProjection: { value: new THREE.Matrix4() },
   castTexel: { value: new THREE.Vector2(1, 1) },
@@ -43,11 +50,6 @@ export function createSunShadows(renderer:THREE.WebGLRenderer) {
  // Center of the entire scroll, not the current view. This includes the
  // western gate and moat as well as the Rainbow Bridge and far bank.
  const center=new THREE.Vector3(-19,5,-23);
- camera.position.copy(center).addScaledVector(sunDirection,RANGE/2);
- camera.lookAt(center);camera.updateMatrixWorld(true);
- shadowUniforms.castProjection.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
- shadowUniforms.castRight.value.setFromMatrixColumn(camera.matrixWorld,0);
- shadowUniforms.castUp.value.setFromMatrixColumn(camera.matrixWorld,1);
  const size=Math.min(renderer.capabilities.maxTextureSize,3072);
  const target=new THREE.WebGLRenderTarget(size,size,{format:THREE.RedFormat,depthBuffer:true,depthTexture:new THREE.DepthTexture(size,size,THREE.UnsignedIntType)});
  target.depthTexture!.minFilter=target.depthTexture!.magFilter=THREE.NearestFilter;
@@ -74,6 +76,12 @@ export function createSunShadows(renderer:THREE.WebGLRenderer) {
  const solid=depth(false),crowd=depth(true);
  return {
   render(scene:THREE.Scene,preview=false){
+   // The same direction drives the shadow map, crowd bounds and specular light.
+   camera.position.copy(center).addScaledVector(sunDirection,RANGE/2);
+   camera.lookAt(center);camera.updateMatrixWorld(true);
+   shadowUniforms.castProjection.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+   shadowUniforms.castRight.value.setFromMatrixColumn(camera.matrixWorld,0);
+   shadowUniforms.castUp.value.setFromMatrixColumn(camera.matrixWorld,1);
    shadowUniforms.castEnabled.value=0;
    const pixels=preview?Math.min(size,2048):size;
    if(target.width!==pixels){
