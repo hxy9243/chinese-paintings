@@ -375,13 +375,20 @@ function batchStatic(group: THREE.Group, packTimber=false) {
     geometry.applyMatrix4(inverse.clone().multiply(obj.matrixWorld));
     geometry.deleteAttribute("uv");
     if(packTimber && obj instanceof THREE.Mesh && material instanceof THREE.ShaderMaterial &&
-       material.uniforms.surfaceKind?.value===5 && !geometry.hasAttribute("silkWash")){
+       material.uniforms.surfaceKind?.value>=5 && !geometry.hasAttribute("silkWash")){
       for(const [attr,key] of [["silkWash","pigment"],["mineralWash","alternatePigment"]]){
         const tint=material.uniforms[key].value as THREE.Color;
-        const data=new Uint8Array(3*geometry.attributes.position.count);
+        // One extra normalized byte on mineralWash distinguishes clay from
+        // wood without splitting each building into additional draw calls.
+        const stride=attr==="mineralWash"?4:3;
+        const roofPart=Math.round((material.uniforms.surfaceKind.value-5)*127.5);
+        const data=new Uint8Array(stride*geometry.attributes.position.count);
         const r=Math.round(255*tint.r),g=Math.round(255*tint.g),b=Math.round(255*tint.b);
-        for(let j=0;j<data.length;j+=3){data[j]=r;data[j+1]=g;data[j+2]=b;}
-        geometry.setAttribute(attr,new THREE.BufferAttribute(data,3,true));
+        for(let j=0;j<data.length;j+=stride){
+          data[j]=r;data[j+1]=g;data[j+2]=b;
+          if(stride===4)data[j+3]=roofPart;
+        }
+        geometry.setAttribute(attr,new THREE.BufferAttribute(data,stride,true));
       }
       material=timberBatch;
     }

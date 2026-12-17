@@ -13,13 +13,14 @@ export function createInkFinish(renderer: THREE.WebGLRenderer) {
       paper: { value: new THREE.Color(0xeee5cb) },
       inkColor: paletteInk,
       styleFinish: currentArtStyleUniforms.styleFinish,
+      silverRiver: currentArtStyleUniforms.silverRiver,
       strength: { value: 0.65 },
       sky: { value: 0 },
       inverseProjection: { value: new THREE.Matrix4() },
       cameraWorld: { value: new THREE.Matrix4() },
     },
     vertexShader: `varying vec2 uvPoint;void main(){uvPoint=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: `uniform sampler2D source;uniform vec2 texel;uniform vec3 paper;uniform vec3 inkColor;uniform vec4 styleFinish;uniform float strength;uniform float sky;uniform mat4 inverseProjection;uniform mat4 cameraWorld;varying vec2 uvPoint;
+    fragmentShader: `uniform sampler2D source;uniform vec2 texel;uniform vec3 paper;uniform vec3 inkColor;uniform vec4 styleFinish;uniform float silverRiver;uniform float strength;uniform float sky;uniform mat4 inverseProjection;uniform mat4 cameraWorld;varying vec2 uvPoint;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
@@ -63,6 +64,8 @@ export function createInkFinish(renderer: THREE.WebGLRenderer) {
         float sobel=sqrt(gx*gx+gy*gy);
         float brushBreak=.52+.48*noise(pixel*.18);
         float inkLine=smoothstep(.028,.19,sobel)*contourStrength*brushBreak*strength;
+        // Preserve the white side of a fine sun glint, keeping its dark edge.
+        inkLine*=1.-silverRiver*smoothstep(.53,.90,lCore);
         color=mix(color,inkColor,clamp(inkLine*.52,0.,.72));
 
         // Short, irregular bleed at the paper edge. A wide fixed ring left

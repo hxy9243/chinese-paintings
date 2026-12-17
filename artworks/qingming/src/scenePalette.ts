@@ -20,6 +20,7 @@ export const PALETTES = {
 };
 
 export const currentArtStyleUniforms = {
+  silverRiver: { value: 0 },
   styleSurface: { value: new THREE.Vector4(0.85, 0.9, 0.15, 0.78) },
   styleFinish: { value: new THREE.Vector4(0.88, 0.18, 0.32, 0.72) },
   styleLineWeight: { value: 1.15 },
@@ -51,6 +52,7 @@ export function setScenePalette(value: ScenePalette) {
 export function setSceneArtStyle(styleId: ArtStyleId): ArtStyleSpec {
   const spec = ART_STYLES[styleId] ?? ART_STYLES["jiehua-ink"];
   currentStyle = spec.id;
+  currentArtStyleUniforms.silverRiver.value = spec.id === "silver-river" ? 1 : 0;
   currentArtStyleUniforms.styleSurface.value.set(...spec.surfaceParams);
   currentArtStyleUniforms.styleFinish.value.set(...spec.finishParams);
   currentArtStyleUniforms.styleLineWeight.value = spec.lineWeight;

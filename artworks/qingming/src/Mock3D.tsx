@@ -51,12 +51,15 @@ type StudyApi = {
 const looks = [
   ["baimiao-mineral","silk","Baimiao on silk","白描青绿",["#eae1c4","#9aaf9d","#b58453","#51473a"]],
   ["baimiao-mineral","indigo-amber","River & ochre","碧水赭彩",["#efdbb1","#51837b","#b54b36","#334f61"]],
+  ["silver-river","silk","Silver River","波光",["#fff9e9","#548991","#d4a975","#424f5d"]],
   ["anamorphic-scroll","silk","Aged scroll","古绢设色",["#dbc294","#b69561","#855537","#48372d"]],
   ["river-mist-cinema","silk","Morning mist","汴河晨雾",["#e1e6dc","#a4b9b0","#739196","#384b55"]],
   ["jiehua-ink","silk","Jiehua ink","界画五色",["#eee5cb","#c4ad87","#8a725c","#332e26"]],
   ["xieyi-poetic","silk","Xieyi wash","写意泼墨",["#efe8d6","#bbb7a9","#797c73","#353631"]],
 ] as const;
 export default function Mock3D() {
+  // A shared study link previews the look without changing saved preferences.
+  const [previewSilver] = useState(() => new URLSearchParams(location.search).get("style") === "silver-river");
   const host = useRef<HTMLDivElement>(null),
     api = useRef<StudyApi | null>(null);
   const originalDialog = useRef<HTMLDialogElement>(null),
@@ -76,12 +79,12 @@ export default function Mock3D() {
     [pitch, setPitch] = useState(0),
     [roll, setRoll] = useState(0),
     [painted, setPainted] = useState(true),
-    [palette,setPalette]=useState<ScenePalette>(()=>{try{return localStorage.getItem('qingming.palette')==='indigo-amber'?'indigo-amber':'silk';}catch{return 'silk';}}),
-    [artStyle,setArtStyle]=useState<ArtStyleId>(()=>{try{const v=localStorage.getItem('qingming.artStyle') as ArtStyleId|null;return v&&v in ART_STYLES?v:'baimiao-mineral';}catch{return 'baimiao-mineral';}}),
+    [palette,setPalette]=useState<ScenePalette>(()=>{if(previewSilver)return "silk";try{return localStorage.getItem('qingming.palette')==='indigo-amber'?'indigo-amber':'silk';}catch{return 'silk';}}),
+    [artStyle,setArtStyle]=useState<ArtStyleId>(()=>{if(previewSilver)return "silver-river";try{const v=localStorage.getItem('qingming.artStyle') as ArtStyleId|null;return v&&v in ART_STYLES?v:'baimiao-mineral';}catch{return 'baimiao-mineral';}}),
     [softness, setSoftness] = useState(70),
     [ready, setReady] = useState(false),
     [error, setError] = useState(false);
-  const [mono,setMono]=useState(()=>{try{return localStorage.getItem("qingming.mono")==="true";}catch{return false;}});
+  const [mono,setMono]=useState(()=>{if(previewSilver)return false;try{return localStorage.getItem("qingming.mono")==="true";}catch{return false;}});
   function selectColors(style:ArtStyleId,pigment:ScenePalette,gray=false){
     setPalette(pigment);setArtStyle(style);setMono(gray);
     api.current?.colors(style,pigment);
@@ -551,7 +554,7 @@ export default function Mock3D() {
     toolbar.current=tools;
     return ()=>{tools.destroy();toolbar.current=null;};
   },[lang]);
-  useEffect(()=>{toolbar.current?.sync({ready,sound,saving,colorId:mono?"mono":artStyle+"-"+palette});},[lang,ready,sound,saving,artStyle,palette,mono]);
+  useEffect(()=>{toolbar.current?.sync({ready,sound,saving,colorId:mono?"mono":artStyle+"-"+(artStyle==="silver-river"?"silk":palette)});},[lang,ready,sound,saving,artStyle,palette,mono]);
   return (
     <div
       className="study-shell" data-touring={touring}

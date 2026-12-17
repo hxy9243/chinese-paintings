@@ -7,6 +7,7 @@ import {
   indigoPigment,
   silkPigment,
   PALETTES,
+  ART_STYLES,
   currentArtStyleUniforms,
 } from "./scenePalette";
 import { roadUniforms, roadShader } from "./roadSurface";
@@ -24,7 +25,7 @@ export const riverReflectionUniforms = {
 };
 
 // Geometry-space pigment stays attached while subjects and camera move.
-// Supports the 5 living-scroll art styles with Song tile/timber grain and 5-tone ink AO.
+// Song tile/timber grain and five-tone ink shading are shared across styles.
 export const paintingAmount = { value: 1 };
 export const hullWashes = Array.from({length:16},()=>new THREE.Vector4(1e3,1e3,0,0));
 export const waterTime = { value: 0 };
@@ -45,6 +46,10 @@ function classifySurface(color: number, ground: boolean, bank: boolean, water: b
   if (color === 0x786746 || color === 0x8b7854 || color === 0x64665f || color === 0x66675f) return 1;
   // Plaster / lime walls
   if (color === 0xc8b486 || color === 0xc5b58b) return 2;
+  // Reference houses share a vertex-painted batch with timber. Keep the
+  // base and raised tile caps distinct within it for directional glints.
+  if (color === 0x686352) return 6;
+  if (color === 0x756f5d) return 7;
   // Timber, bamboo, hulls, and props
   return 5;
 }
@@ -67,7 +72,9 @@ export function paintMaterial(
       paletteAmount,
       palettePaper,
       paletteInk,
+      silverRiver: currentArtStyleUniforms.silverRiver,
       styleSurface: currentArtStyleUniforms.styleSurface,
+      ...(bank ? { silverRoad: { value: new THREE.Color(ART_STYLES["silver-river"].road) } } : {}),
       styleFinish: currentArtStyleUniforms.styleFinish,
       surfaceKind: { value: surfaceKind },
       bank: { value: bank ? 1 : 0 },
@@ -89,7 +96,7 @@ export function paintMaterial(
     side: THREE.DoubleSide,
     vertexShader: `
       #include <clipping_planes_pars_vertex>
-      ${vertexPaint?"attribute vec3 silkWash, mineralWash; varying vec3 silkTone, mineralTone;":""}
+      ${vertexPaint?"attribute vec3 silkWash; attribute vec4 mineralWash; varying vec3 silkTone; varying vec4 mineralTone;":""}
       varying vec3 point; varying vec3 facing; varying vec3 brushPoint;
       uniform float water;uniform float waterTime;
       ${foliage ? "attribute vec3 leafData; varying vec2 leafWash;" : ""}
@@ -112,8 +119,10 @@ export function paintMaterial(
       #include <clipping_planes_pars_fragment>
       uniform vec4 hullWashes[16];
       ${foliage ? "varying vec2 leafWash;" : ""}
-      ${vertexPaint?"varying vec3 silkTone, mineralTone;":""}
+      ${vertexPaint?"varying vec3 silkTone; varying vec4 mineralTone;":""}
       uniform vec3 pigment;uniform vec3 alternatePigment;uniform float paletteAmount;uniform vec3 palettePaper;uniform vec3 paletteInk;
+      uniform float silverRiver;
+      ${bank ? "uniform vec3 silverRoad;" : ""}
       uniform vec4 styleSurface;uniform vec4 styleFinish;uniform float surfaceKind;
       uniform vec3 roadPigment;uniform vec3 alternateRoadPigment;uniform float bank;
       uniform float painting;uniform float ground;uniform float water;uniform float waterTime;
@@ -134,11 +143,16 @@ export function paintMaterial(
         float aoStrength=styleSurface.x, tileDetail=styleSurface.y, mineralSat=styleSurface.z, shadowContrast=styleSurface.w;
         float wash=noise(stroke*1.8)*.62+noise(stroke*7.5)*.38;
         vec3 sunDir=normalize(vec3(-.58,1.,.74));
+        // The two roof slopes have opposite triangle winding.
+        float roofPart=${vertexPaint?"mineralTone.a":"max(0.,surfaceKind-5.)*.5"};
+        bool tile=(surfaceKind>.5 && surfaceKind<1.5) || (silverRiver>.5 && roofPart>.25);
+        if(silverRiver>.5 && tile && n.y<0.)n=-n;
         float sunDot=max(0.,dot(n,sunDir));
+        float silver=0.;
         float shade=.68+.32*sunDot;
         vec3 paper=palettePaper;
         float mineralMix=clamp(max(paletteAmount,mineralSat),0.,1.);
-        vec3 localPigment=${vertexPaint?"mix(silkTone,mineralTone,mineralMix)":"mix(pigment,alternatePigment,mineralMix)"};
+        vec3 localPigment=${vertexPaint?"mix(silkTone,mineralTone.rgb,mineralMix)":"mix(pigment,alternatePigment,mineralMix)"};
         ${foliage ? `
         // Mineral green in the shade, gamboge at the ends of the shoots.
         float light=clamp(leafWash.x+.19*(wash-.5),0.,1.);
@@ -157,6 +171,7 @@ export function paintMaterial(
         vec2 scrollCoord=vec2(point.x*.64278761+point.z*.76604444,-point.x*.76604444+point.z*.64278761);
         ${bank ? `
         vec3 clay=mix(roadPigment,alternateRoadPigment,mineralMix);
+        clay=mix(clay,silverRoad,silverRiver);
         if(mineralSat<0.)clay=mix(clay,mix(paletteInk,paper,.47),clamp(-mineralSat,0.,.75));
         localPigment=wornRoad(scrollCoord,localPigment,clay,paletteInk,mineralMix);` : ""}
         // Two translucent pigment glazes over raw silk substrate
@@ -173,13 +188,23 @@ export function paintMaterial(
         painted*=.95+glaze*.15*groundSoft-rim*(.075+.09*max(0.,styleFinish.z-.4));
 
         // Material-specific Song brushwork & surface relief
-        if(surfaceKind>.5 && surfaceKind<1.5){
+        if(tile){
           // Song Xiaowa (小瓦) semi-cylindrical tile courses & lap shadows
           float course=sin((stroke.x+stroke.z*.15)*56.);
           float lap=sin((stroke.z-stroke.x*.15)*26.+floor((stroke.x+stroke.z*.15)*8.9)*1.57);
           float trough=smoothstep(-.2,.75,-course)*.20*tileDetail;
           float ridgeHighlight=smoothstep(.65,.98,course)*.08*tileDetail;
           float joint=smoothstep(.86,.99,lap)*.11*tileDetail;
+          if(silverRiver>.5){
+            // Broken highlights along raised courses. Integrate the thin lines at distance.
+            float phase=(stroke.x+stroke.z*.15)*56.;
+            float detail=1.-smoothstep(2.6,5.4,fwidth(phase));
+            float crest=mix(.13,smoothstep(.58,.99,course),detail);
+            float lightSide=smoothstep(.32,.86,sunDot)*smoothstep(.35,.75,n.y);
+            float sheen=smoothstep(.28,.77,glaze);
+            float cap=step(.75,roofPart);
+            silver=lightSide*mix(crest,.28+.32*crest,cap)*(.14+.58*sheen);
+          }
           painted=mix(painted,paletteInk,clamp(trough+joint,0.,.42));
           painted=mix(painted,paper,ridgeHighlight);
         } else if(surfaceKind>1.5 && surfaceKind<2.5){
@@ -223,6 +248,10 @@ export function paintMaterial(
           vec3 bed=mix(localPigment,jadeTint,.24+underwash*.20+max(0.,mineralSat)*.18);
           vec3 sky=mix(paper,vec3(.68,.79,.74),.35);
           float shallows=1.-smoothstep(.1,1.6,-shore);
+          if(silverRiver>.5){
+            bed=mix(vec3(.043,.138,.165),vec3(.120,.319,.355),underwash);
+            sky=vec3(.54,.75,.80);
+          }
           painted=mix(bed,sky,.13+fresnel*.42+flow*.19);
           painted=mix(painted,paper,shallows*(.12+underwash*.18));
           // Optical reflection follows the actual roofs, bridge, figures,
@@ -255,6 +284,26 @@ export function paintMaterial(
           marks*=(1.-.52*shallows)*(1.-.35*soak);
           painted=mix(painted,deep,min(.45,.37*marks.x));
           painted=mix(painted,mix(sky,paper,.55),min(.55,.57*marks.y)*(1.-.64*soak));
+          if(silverRiver>.5){
+            // Broken, view-dependent sunlight in two open reaches of the painted river.
+            // Coordinates follow the scroll, so a pan never drags the glints along.
+            vec2 lane=(river-vec2(-.7,-.50))/vec2(6.8,1.55);
+            vec2 bend=(river-vec2(-20.,-6.))/vec2(1.9,6.);
+            float reachLight=exp(-dot(lane,lane))+.68*exp(-dot(bend,bend));
+            float sunPath=clamp(reachLight*(.76+.50*gust),0.,1.);
+            float exposed=(1.-soak)*(1.-shallows);
+            float tilt=dot(normal,normalize(sunDir+eye));
+            float sparkle=smoothstep(.45,.99,tilt);
+            // A wide and a fine family of short strokes, filtered at scroll zoom.
+            vec2 uv=river*vec2(7.5,19.);
+            float footprint=max(fwidth(uv.x),fwidth(uv.y));
+            float fine=1.-smoothstep(.68,1.55,footprint);
+            float crest=noise(vec3(uv+vec2(-t*.42,flow*2.1),t*.62));
+            float flecks=smoothstep(.54,.76,crest+.12*fold+.08*(breeze-.5));
+            float strokes=mix(.10,flecks,fine);
+            silver=exposed*(.17*marks.y+.09*sunPath+
+              strokes*(.032+2.7*sunPath*sunPath)*(.52+.48*sparkle));
+          }
           // The solar map also covers the lower timber crossing and moat.
           if(river.x < -60.)painted=mix(painted,vec3(.065,.11,.089),.11*shallows);
           // Small pockets of disturbed water catch the light along the quay.
@@ -281,6 +330,13 @@ export function paintMaterial(
         // opaque black patch. Stronger in color, still restrained on silk.
         float castAmount=paintedShadow(point,n,sunDir);
         float castStrength=water>.5 ? .40+.10*mineralMix : .25+.13*mineralMix;
+        if(silverRiver>.5){
+          castStrength+=.13;
+          if(tile)painted=mix(painted,vec3(.026,.038,.057),.69);
+          if(bank>.5)painted*=vec3(1.24,1.17,1.12);
+          if(water>.5)painted*=vec3(.68,.81,.90);
+          if(surfaceKind>4.5)painted*=1.+.19*sunDot;
+        }
         painted*=1.-castAmount*castStrength*vec3(.94,.85,.72);
         // Depth-layered far-bank river mist in world scroll coordinates (scrollCoord.y < 0 is far bank)
         if(styleFinish.y>.35){
@@ -301,6 +357,16 @@ export function paintMaterial(
         float passage=(1.-smoothstep(2.2,4.92,abs(scrollCoord.x+89.)))*
           (1.-smoothstep(2.15,2.43,abs(scrollCoord.y-7.8)))*(1.-smoothstep(4.,4.38,point.y));
         painted*=1.-.64*passage;
+        if(silverRiver>.5){
+          vec3 highlight=vec3(1.,.985,.918);
+          ${foliage ? `
+          // Leaf tone rises from heel to tip, even as the crown moves in the wind.
+          float tip=smoothstep(.60,.91,light);
+          silver=tip*(.39+.56*abs(dot(n,sunDir)))*(1.-leafWash.y);
+          highlight=vec3(1.,.98,.64);` : ""}
+          float direct=1.-smoothstep(.05,.85,castAmount);
+          painted=mix(painted,highlight,clamp(silver*direct,0.,1.));
+        }
         vec3 result=mix(localPigment*shade*(1.-castAmount*.24),painted,painting);
         float alpha=paintingEdgeAlpha(point);
         if(alpha<.001)discard;

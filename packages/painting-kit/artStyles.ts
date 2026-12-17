@@ -2,6 +2,7 @@ export type ArtStyleId =
   | "jiehua-ink"
   | "anamorphic-scroll"
   | "baimiao-mineral"
+  | "silver-river"
   | "river-mist-cinema"
   | "xieyi-poetic";
 
@@ -88,6 +89,23 @@ export const ART_STYLES: Record<ArtStyleId, ArtStyleSpec> = {
     surfaceParams: [0.55, 0.95, 1.0, 0.45],
     finishParams: [1.3, 0.05, 0.08, 0.42],
     lineWeight: 1.35,
+  },
+  "silver-river": {
+    id: "silver-river",
+    en: "Silver River",
+    zh: "波光",
+    subtitleEn: "Spring daylight on the Bian River",
+    subtitleZh: "汴水流光，春日晴明",
+    descriptionEn: "Silver ripples, sunlit tile ridges and pale leaf tips against jade water and cool ink shadows.",
+    descriptionZh: "碧水碎银，瓦脊与叶尖映日，檐下桥底留一抹清凉墨色。",
+    paper: 0xf7f1e5,
+    paperVec: [0.92, 0.87, 0.78],
+    inkVec: [0.047, 0.061, 0.077],
+    ink: 0x243440,
+    road: 0xd5bd9f,
+    surfaceParams: [0.84, 1.08, 0.92, 0.90],
+    finishParams: [0.74, 0.045, 0.10, 0.32],
+    lineWeight: 0.94,
   },
   "river-mist-cinema": {
     id: "river-mist-cinema",
